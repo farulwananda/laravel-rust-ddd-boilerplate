@@ -2,7 +2,7 @@ use laravel::foundation::ApplicationBuilder;
 use laravel::http::middleware::{HandleCors, SecurityHeaders, TrustHosts};
 use laravel::{Application, model};
 
-use crate::models::User;
+use crate::modules::auth::domain::User;
 use crate::routes;
 use crate::shared::api;
 
