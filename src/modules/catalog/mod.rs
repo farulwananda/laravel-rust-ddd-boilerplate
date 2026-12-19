@@ -7,7 +7,7 @@ pub mod client;
 pub mod domain;
 mod stock;
 
-pub use stock::{ProductSnapshot, release_stock, reserve_stock};
+pub use stock::{ProductSnapshot, ProductUnavailable, release_stock, reserve_stock};
 
 pub const PERMISSION_VIEW: &str = "catalog.view";
 pub const PERMISSION_MANAGE: &str = "catalog.manage";

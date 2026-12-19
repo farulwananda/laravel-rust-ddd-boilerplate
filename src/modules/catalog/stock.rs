@@ -1,10 +1,10 @@
 use std::collections::BTreeMap;
 
 use laravel::db;
+use laravel::prelude::*;
 use laravel::str::Ulid;
 
 use crate::modules::catalog::domain::Product;
-use crate::shared::api;
 
 /// Product details frozen at the moment another module used them (for example an order line).
 #[derive(Clone, Debug)]
@@ -15,22 +15,31 @@ pub struct ProductSnapshot {
     pub price: i64,
 }
 
-/// A product can no longer be ordered: it is gone or hidden. The message is safe to show the customer.
-fn product_gone() -> laravel::Error {
-    api::fail(
-        422,
-        "Ada produk yang sudah tidak tersedia. Muat ulang halaman lalu pilih lagi.",
-    )
+/// A product can no longer be ordered: it is gone, hidden, or short of stock. Its message is safe to show the
+/// customer. It comes wrapped in a 422 [`laravel::Error`]; find it with `error.downcast_ref::<ProductUnavailable>()`.
+#[derive(Debug, thiserror::Error)]
+#[error("{message}")]
+pub struct ProductUnavailable {
+    pub message: String,
 }
 
-fn insufficient_stock(name: &str, available: i64) -> laravel::Error {
-    api::fail(422, format!("Stok {name} tinggal {available}."))
+impl ProductUnavailable {
+    fn gone() -> laravel::Error {
+        Self::error("Ada produk yang sudah tidak tersedia. Muat ulang halaman lalu pilih lagi.".into())
+    }
+
+    fn short(name: &str, available: i64) -> laravel::Error {
+        Self::error(format!("Stok {name} tinggal {available}."))
+    }
+
+    fn error(message: String) -> laravel::Error {
+        laravel::Error::new(StatusCode::UNPROCESSABLE_ENTITY, Self { message })
+    }
 }
 
-/// Takes the given quantities (product public id => quantity) out of stock, all or nothing (a 422 with a message
-/// for the customer when a product is gone, hidden or short), and returns a snapshot
-/// of each product keyed by its public id. Rows are locked in public id order, so two orders never wait on each
-/// other.
+/// Takes the given quantities (product public id => quantity) out of stock, all or nothing, and returns a snapshot
+/// of each product keyed by its public id. Fails with [`ProductUnavailable`] when a product cannot be ordered. Rows
+/// are locked in public id order, so two orders never wait on each other.
 pub async fn reserve_stock(quantities: &BTreeMap<Ulid, i64>) -> laravel::Result<BTreeMap<Ulid, ProductSnapshot>> {
     db::transaction(async |_| {
         let ids: Vec<Ulid> = quantities.keys().copied().collect();
@@ -44,10 +53,10 @@ pub async fn reserve_stock(quantities: &BTreeMap<Ulid, i64>) -> laravel::Result<
         let mut snapshots = BTreeMap::new();
         for (public_id, &quantity) in quantities {
             let Some(product) = products.iter().find(|product| product.public_id == *public_id) else {
-                return Err(product_gone());
+                return Err(ProductUnavailable::gone());
             };
             if product.stock < quantity {
-                return Err(insufficient_stock(&product.name, product.stock));
+                return Err(ProductUnavailable::short(&product.name, product.stock));
             }
             Product::query()
                 .filter(Product::id.eq(product.id))

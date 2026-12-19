@@ -1,7 +1,7 @@
 use laravel::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use crate::modules::catalog;
+use crate::modules::{catalog, order};
 
 /// Required for every backoffice route.
 pub const PERMISSION_ACCESS_BACKOFFICE: &str = "backoffice.access";
@@ -60,6 +60,7 @@ pub const ALL_PERMISSIONS: &[&str] = &[
     PERMISSION_MANAGE_USERS,
     catalog::PERMISSION_VIEW,
     catalog::PERMISSION_MANAGE,
+    order::PERMISSION_VIEW,
 ];
 
 #[cfg(test)]

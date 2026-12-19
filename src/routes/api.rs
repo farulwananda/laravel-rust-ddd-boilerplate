@@ -4,13 +4,14 @@ use laravel::auth::Authenticate;
 use laravel::prelude::*;
 
 use crate::modules::auth::{self, AccessTokens, PERMISSION_ACCESS_BACKOFFICE, require_permission};
-use crate::modules::catalog;
+use crate::modules::{catalog, order};
 use crate::shared::api;
 
 pub fn routes(route: &mut Router) {
     route.prefix("/v1").middleware(api::require_app_key).group(|route| {
         auth::client::routes(route);
         catalog::client::routes(route);
+        order::client::routes(route);
     });
 
     route
@@ -23,5 +24,6 @@ pub fn routes(route: &mut Router) {
         .group(|route| {
             auth::backoffice::routes(route);
             catalog::backoffice::routes(route);
+            order::backoffice::routes(route);
         });
 }

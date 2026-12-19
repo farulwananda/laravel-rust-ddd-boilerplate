@@ -1,0 +1,23 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+<h1>Pembayaran berhasil</h1>
+<p>Halo {{ customer_name }},</p>
+<p>Terima kasih! Pembayaran untuk pesanan {{ number }} sudah kami terima.</p>
+{% call mail.table() %}
+<table width="100%" cellpadding="0" cellspacing="0" role="presentation">
+<thead>
+<tr><th align="left">Produk</th><th align="center">Jumlah</th><th align="right">Subtotal</th></tr>
+</thead>
+<tbody>
+{% for item in items %}<tr><td>{{ item.name }}</td><td align="center">{{ item.quantity }}</td><td align="right">{{ item.subtotal }}</td></tr>
+{% endfor %}<tr><td><strong>Total</strong></td><td></td><td align="right"><strong>{{ total }}</strong></td></tr>
+</tbody>
+</table>
+{% endcall %}
+{% if paid_at %}<p>Dibayar pada {{ paid_at }}.</p>{% endif %}
+<p>Salam,<br>{{ app_name }}</p>
+{% endblock %}
+
+{% block footer %}{% call mail.footer() %}&copy; {{ app_name }}. Hak cipta dilindungi.{% endcall %}{% endblock %}
