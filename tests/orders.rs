@@ -59,10 +59,10 @@ async fn placing_an_order_snapshots_prices_and_reserves_stock(app: Application) 
 
 #[laravel::test]
 async fn a_new_order_gets_a_payment_deadline(app: Application) {
+    app.travel_to("2026-01-01T00:00:00Z".parse::<Timestamp>().unwrap());
     app.freeze_second();
     let (_, token) = customer().await;
     let item = product(10_000, 5).await;
-    let deadline = app::shared::api::time(laravel::now().timestamp() + 1.hour());
 
     app.post("/api/v1/orders")
         .header("x-api-key", API_KEY)
@@ -70,7 +70,7 @@ async fn a_new_order_gets_a_payment_deadline(app: Application) {
         .json(json!({ "items": [{ "product_id": item.public_id, "quantity": 1 }] }))
         .await
         .assert_created()
-        .assert_json_path("data.expires_at", deadline.as_str());
+        .assert_json_path("data.expires_at", "2026-01-01T01:00:00+00:00");
 }
 
 #[laravel::test]
@@ -283,6 +283,19 @@ async fn catalog_managers_cannot_see_orders(app: Application) {
         .token(&token)
         .await
         .assert_forbidden();
+}
+
+#[laravel::test]
+async fn support_staff_can_see_orders_and_payments(app: Application) {
+    let (_, token) = staff(Role::Support).await;
+
+    for path in ["/api/backoffice/v1/orders", "/api/backoffice/v1/payments"] {
+        app.get(path)
+            .header("x-api-key", API_KEY)
+            .token(&token)
+            .await
+            .assert_ok();
+    }
 }
 
 #[laravel::test]

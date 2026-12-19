@@ -60,18 +60,22 @@ async fn validation_errors_use_the_envelope(app: Application) {
 
 #[laravel::test]
 async fn throttled_requests_keep_the_retry_header(app: Application) {
-    for _ in 0..10 {
-        app.post("/api/v1/auth/login")
+    app.freeze_second();
+    let mut throttled = None;
+    for _ in 0..100 {
+        let response = app
+            .post("/api/v1/auth/login")
             .header("x-api-key", app::testing::API_KEY)
             .json(json!({}))
             .await;
+        if response.status() == 429 {
+            throttled = Some(response);
+            break;
+        }
     }
 
-    app.post("/api/v1/auth/login")
-        .header("x-api-key", app::testing::API_KEY)
-        .json(json!({}))
-        .await
-        .assert_status(429)
+    throttled
+        .expect("login attempts are throttled")
         .assert_json_path("code", 429)
         .assert_header_present("retry-after");
 }

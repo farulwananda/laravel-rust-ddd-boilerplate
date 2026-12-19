@@ -187,15 +187,16 @@ async fn renaming_keeps_product_slugs_but_not_category_slugs(app: Application) {
         .await
         .unwrap();
 
-    let suffix = product
-        .slug
-        .strip_prefix("kopi-gayo-")
-        .expect("a slug made from the name");
-    assert!(
-        suffix.len() == 6 && is_slug(suffix),
-        "unexpected product slug {}",
-        product.slug
-    );
+    let namesake = create!(Product::factory() { category: &category, name: "Kopi Gayo" })
+        .await
+        .unwrap();
+    for slug in [&product.slug, &namesake.slug] {
+        assert!(
+            slug.starts_with("kopi-gayo-") && is_slug(slug),
+            "unexpected product slug {slug}"
+        );
+    }
+    assert_ne!(product.slug, namesake.slug);
 
     app.put(format!("/api/backoffice/v1/categories/{}", category.public_id))
         .header("x-api-key", API_KEY)

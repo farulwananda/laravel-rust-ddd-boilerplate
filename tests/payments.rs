@@ -28,7 +28,6 @@ const VA_NOTIFICATION_PATH: &str = "/api/webhooks/doku/virtual-account/notificat
 /// A throwaway RSA key, made once per test binary since making one is slow.
 static KEY: LazyLock<PrivateKey> = LazyLock::new(|| PrivateKey::new(&mut rand::rng(), 2048).expect("an RSA key"));
 
-/// An app pointed at the DOKU sandbox with the throwaway key.
 fn doku_sandbox() -> Application {
     let pem = KEY.to_pkcs1_pem(LineEnding::LF).expect("a PEM key");
 
@@ -441,7 +440,9 @@ async fn the_status_check_settles_a_paid_qris_payment_and_emails_the_customer(ap
     let mail = mail::fake();
     let customer = create!(User::factory() { email: "budi@example.com" }).await.unwrap();
     let unpaid = create!(order_of(&customer) { total_amount: 150_000i64 }).await.unwrap();
-    let pending = payment_of(&unpaid).qris().create().await.unwrap();
+    let pending = create!(payment_of(&unpaid).qris() { gateway_payload: Some(json!({ "referenceNo": "DOKU-REF-1" })) })
+        .await
+        .unwrap();
     let gateway = fake_doku(json!({ "responseCode": "2005100", "latestTransactionStatus": "00" }));
 
     app.command("payments:check-pending")
@@ -575,7 +576,8 @@ async fn the_status_check_skips_young_payments_and_survives_gateway_errors(app: 
         .await;
     app.assert_database_has("payments", json!({ "id": old.id, "status": "pending" }))
         .await;
-    gateway.assert_sent_count(2);
+    gateway.assert_sent(|request| request.data()["originalPartnerReferenceNo"] == old.reference.as_str());
+    gateway.assert_not_sent(|request| request.data()["originalPartnerReferenceNo"] == young.reference.as_str());
 }
 
 #[laravel::test(app = doku_sandbox)]

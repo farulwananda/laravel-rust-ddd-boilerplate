@@ -26,7 +26,6 @@ pub fn reset_token(link: &str) -> String {
         .expect("a token in the reset link")
 }
 
-/// A staff member with `role` and their access token.
 pub async fn staff(role: app::modules::auth::domain::Role) -> (User, String) {
     let user = User::factory()
         .with_role(role)
