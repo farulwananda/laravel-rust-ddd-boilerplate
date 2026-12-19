@@ -1,7 +1,6 @@
 use laravel::Application;
 use laravel::foundation::ApplicationBuilder;
 
-/// The app key every test application accepts.
 pub const API_KEY: &str = "test-api-key";
 
 /// Create a fresh application for tests, reading `.env.testing` or `.env` with the overrides below.

@@ -1,5 +1,5 @@
 mod app;
-pub mod config;
+mod config;
 mod console;
 pub mod modules;
 pub mod routes;
