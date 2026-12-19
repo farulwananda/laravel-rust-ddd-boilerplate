@@ -4,7 +4,7 @@
 use laravel::db::{self, col, values};
 use laravel::prelude::*;
 use laravel::time::Span;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 /// The context key the access-token guard stores the signed-in user's id under.
 pub const CAUSER_CONTEXT_KEY: &str = "user_id";
@@ -58,4 +58,22 @@ pub async fn prune(keep: Span) -> laravel::Result<u64> {
         .filter(col("created_at").lt(cutoff))
         .delete()
         .await
+}
+
+/// A database value as JSON, for the old and new values of an update.
+pub fn json_of(value: &db::Value<'_>) -> Value {
+    match value {
+        db::Value::Boolean(value) => json!(value),
+        db::Value::SmallInteger(value) => json!(value),
+        db::Value::Integer(value) => json!(value),
+        db::Value::BigInteger(value) => json!(value),
+        db::Value::UnsignedInteger(value) => json!(value),
+        db::Value::Real(value) => json!(value),
+        db::Value::Double(value) => json!(value),
+        db::Value::Text(value) => json!(value),
+        db::Value::Timestamp(value) => json!(value.map(|time| time.to_string())),
+        db::Value::Ulid(value) => json!(value),
+        db::Value::Uuid(value) => json!(value),
+        _ => Value::Null,
+    }
 }

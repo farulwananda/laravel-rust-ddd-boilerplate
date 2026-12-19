@@ -25,3 +25,15 @@ pub fn reset_token(link: &str) -> String {
         .map(|(_, token)| token)
         .expect("a token in the reset link")
 }
+
+/// A staff member with `role` and their access token.
+pub async fn staff(role: app::modules::auth::domain::Role) -> (User, String) {
+    let user = User::factory()
+        .with_role(role)
+        .create()
+        .await
+        .expect("create a staff member");
+    let token = access_token(&user).await;
+
+    (user, token)
+}

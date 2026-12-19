@@ -2,3 +2,4 @@
 //! through its submodules; `tests/architecture.rs` enforces it.
 
 pub mod auth;
+pub mod catalog;
