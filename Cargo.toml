@@ -13,7 +13,7 @@ name = "app"
 base64 = "0.23"
 hex = "0.4"
 hmac = "0.13"
-laravel-rust = { version = "0.4", features = ["database-sqlite", "redis", "sqs"] }
+laravel-rust = { version = "0.4", features = ["database-mysql", "database-sqlite", "redis", "s3", "sqs"] }
 mimalloc = "0.1"
 rand = "0.10"
 rsa = { version = "0.10", features = ["pkcs1v15", "pkcs5"] }
