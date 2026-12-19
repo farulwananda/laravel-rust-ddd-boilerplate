@@ -1,9 +1,11 @@
 use laravel::db::Condition;
-use laravel::model::{Draft, Faker, HasMany, Hooks, IntoCreate, create, factory, model};
+use laravel::model::{Draft, Eager, Faker, HasMany, Hooks, IntoCreate, create, factory, model};
 use laravel::prelude::*;
 use laravel::str::Ulid;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
+
+use crate::shared::public_id;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "lowercase")]
@@ -14,7 +16,6 @@ pub enum OrderStatus {
 }
 
 impl OrderStatus {
-    /// The status as customers read it.
     pub fn label(self) -> &'static str {
         match self {
             OrderStatus::Pending => "menunggu pembayaran",
@@ -68,6 +69,11 @@ pub fn new_number(now: Timestamp) -> String {
 }
 
 impl Order {
+    /// Eager-loads the items in the order the customer placed them.
+    pub fn items_in_order() -> Eager<Order, OrderItem> {
+        Order::items.query(|items| items.order_by(OrderItem::id.asc()))
+    }
+
     /// The stored status, except that a pending order past its deadline is already expired: `orders:expire` only
     /// records it after a grace period, for late payment notifications.
     pub fn current_status(&self, now: Timestamp) -> OrderStatus {
@@ -78,7 +84,6 @@ impl Order {
         }
     }
 
-    /// Whether the order may still be paid.
     pub fn is_payable(&self, now: Timestamp) -> bool {
         self.current_status(now) == OrderStatus::Pending
     }
@@ -96,9 +101,7 @@ impl Order {
 
 impl Hooks for Order {
     async fn creating(draft: &mut Draft<Self>) -> laravel::Result<()> {
-        if draft.get(Order::public_id).is_none() {
-            draft.set(Order::public_id, laravel::str::ulid());
-        }
+        public_id::assign(draft, Order::public_id);
 
         Ok(())
     }
@@ -113,7 +116,6 @@ impl OrderFactory {
         let now = laravel::now().timestamp();
 
         create!(Order {
-            public_id: fake.ulid(),
             number: new_number(now),
             status: OrderStatus::Pending,
             total_amount: fake.number(10..=500i64) * 1000,

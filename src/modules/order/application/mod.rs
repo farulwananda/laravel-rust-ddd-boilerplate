@@ -1,5 +1,3 @@
-//! The Order module's use cases: placing, paying and expiring orders.
-
 mod mail;
 mod place;
 mod settings;

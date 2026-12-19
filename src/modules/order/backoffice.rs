@@ -7,7 +7,6 @@ use serde::Serialize;
 
 use crate::modules::auth::require_permission;
 use crate::modules::order::PERMISSION_VIEW;
-use crate::modules::order::client::ItemResource;
 use crate::modules::order::domain::{Order, OrderItem, OrderStatus};
 use crate::shared::api;
 
@@ -16,6 +15,27 @@ pub fn routes(route: &mut Router) {
         route.get("/orders", list_orders);
         route.get("/orders/{order}", show_order);
     });
+}
+
+#[derive(Serialize)]
+struct ItemResource {
+    product_id: Ulid,
+    product_name: String,
+    unit_price: i64,
+    quantity: i64,
+    subtotal: i64,
+}
+
+impl From<&OrderItem> for ItemResource {
+    fn from(item: &OrderItem) -> Self {
+        Self {
+            product_id: item.product_public_id,
+            product_name: item.product_name.clone(),
+            unit_price: item.unit_price,
+            quantity: item.quantity,
+            subtotal: item.subtotal,
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -61,11 +81,9 @@ pub struct OrderFilters {
     /// The status as customers see it.
     status: Option<OrderStatus>,
     user_id: Option<Ulid>,
-    /// Matches the order number.
     search: Option<String>,
 }
 
-/// Every customer's orders.
 async fn list_orders(Query(filters): Query<OrderFilters>, Query(page): Query<api::Page>) -> laravel::Result<Response> {
     let now = laravel::now().timestamp();
     let mut orders = Order::query().with_count(Order::items);
@@ -91,7 +109,7 @@ async fn list_orders(Query(filters): Query<OrderFilters>, Query(page): Query<api
 
 async fn show_order(Params(order): Params<Ulid>) -> laravel::Result<Response> {
     let found = Order::query()
-        .with(Order::items.query(|items| items.order_by(OrderItem::id.asc())))
+        .with(Order::items_in_order())
         .filter(Order::public_id.eq(order))
         .first()
         .await?

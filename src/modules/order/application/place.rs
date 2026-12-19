@@ -9,7 +9,6 @@ use super::OrderSettings;
 use crate::modules::order::domain::{self, Order, OrderItem, OrderStatus};
 use crate::modules::{auth, catalog};
 
-/// One product and quantity a customer orders.
 pub struct Line {
     pub product_id: Ulid,
     pub quantity: i64,
@@ -65,9 +64,7 @@ pub async fn place_order(customer_id: u64, lines: &[Line]) -> laravel::Result<Or
             })
             .await?;
         }
-        order
-            .load(Order::items.query(|items| items.order_by(OrderItem::id.asc())))
-            .await?;
+        order.load(Order::items_in_order()).await?;
 
         Ok(order)
     })

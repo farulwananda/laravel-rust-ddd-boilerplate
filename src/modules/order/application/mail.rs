@@ -26,7 +26,7 @@ pub struct OrderPaidLine {
 }
 
 impl OrderPaidMail {
-    pub fn new(paid: &Order, customer_name: String) -> Self {
+    fn new(paid: &Order, customer_name: String) -> Self {
         Self {
             number: paid.number.clone(),
             customer_name,
@@ -48,7 +48,10 @@ impl OrderPaidMail {
 /// Queued, so a slow mail server never holds up the payment notification.
 #[listener(queued, tries = 3)]
 async fn send_order_paid_email(event: Event<OrderPaid>) -> laravel::Result<()> {
-    let paid = Order::query().with(Order::items).find_or_fail(event.order_id).await?;
+    let paid = Order::query()
+        .with(Order::items_in_order())
+        .find_or_fail(event.order_id)
+        .await?;
     let customer = auth::find_customer(paid.user_id).await?;
 
     mail::to((customer.email.as_str(), customer.name.as_str()))
@@ -59,7 +62,7 @@ async fn send_order_paid_email(event: Event<OrderPaid>) -> laravel::Result<()> {
 }
 
 /// Formats an amount as `Rp85.000`.
-pub fn rupiah(amount: i64) -> String {
+fn rupiah(amount: i64) -> String {
     let digits = amount.unsigned_abs().to_string();
     let mut grouped = String::new();
     for (i, digit) in digits.chars().enumerate() {
@@ -88,7 +91,7 @@ const MONTHS: [&str; 12] = [
 ];
 
 /// Formats a time as `19 Desember 2026, 14.05 WIB` (Western Indonesia Time, UTC+7 with no daylight saving).
-pub fn jakarta_time(moment: Timestamp) -> String {
+fn jakarta_time(moment: Timestamp) -> String {
     let Ok(local) = moment.in_tz("Asia/Jakarta") else {
         return moment.to_string();
     };

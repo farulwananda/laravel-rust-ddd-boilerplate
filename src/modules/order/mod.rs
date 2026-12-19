@@ -18,8 +18,9 @@ use serde::{Deserialize, Serialize};
 use domain::{Order, OrderStatus};
 
 pub const PERMISSION_VIEW: &str = "orders.view";
+/// Every permission of this module; the Auth module's roles grant them.
+pub const PERMISSIONS: &[&str] = &[PERMISSION_VIEW];
 
-/// Dispatched once an order has been paid.
 #[derive(Clone, Debug, Serialize, Deserialize, Event, Queueable)]
 pub struct OrderPaid {
     pub order_id: u64,

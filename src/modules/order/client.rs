@@ -7,11 +7,11 @@ use laravel::time::Timestamp;
 use laravel::validation::invalid;
 use serde::Serialize;
 
-use crate::modules::auth::{self, AccessTokens};
+use crate::modules::auth::AccessTokens;
 use crate::modules::catalog::ProductUnavailable;
 use crate::modules::order::application::{self, Line};
 use crate::modules::order::domain::{Order, OrderItem, OrderStatus};
-use crate::shared::api;
+use crate::shared::{actor, api};
 
 pub fn routes(route: &mut Router) {
     route.middleware(Authenticate::via::<AccessTokens>()).group(|route| {
@@ -22,7 +22,7 @@ pub fn routes(route: &mut Router) {
 }
 
 #[derive(Serialize)]
-pub struct ItemResource {
+struct ItemResource {
     product_id: Ulid,
     product_name: String,
     unit_price: i64,
@@ -74,8 +74,9 @@ impl OrderResource {
 }
 
 async fn list_orders(Query(page): Query<api::Page>) -> laravel::Result<Response> {
+    let customer_id = actor::user_id().or_abort(401)?;
     let found = Order::query()
-        .filter(Order::user_id.eq(auth::user_id()))
+        .filter(Order::user_id.eq(customer_id))
         .order_by(Order::id.desc())
         .paginate(page.size())
         .await?;
@@ -91,12 +92,12 @@ async fn list_orders(Query(page): Query<api::Page>) -> laravel::Result<Response>
 
 async fn show_order(Params(order): Params<Ulid>) -> laravel::Result<Response> {
     let found = Order::query()
-        .with(Order::items.query(|items| items.order_by(OrderItem::id.asc())))
+        .with(Order::items_in_order())
         .filter(Order::public_id.eq(order))
         .first()
         .await?
         .or_abort(404)?;
-    if found.user_id != auth::user_id() {
+    if Some(found.user_id) != actor::user_id() {
         laravel::abort!(403);
     }
 
@@ -128,7 +129,8 @@ async fn place_order(Valid(form): Valid<PlaceOrderForm>) -> laravel::Result<Resp
         })
         .collect();
 
-    let placed = match application::place_order(auth::user_id(), &lines).await {
+    let customer_id = actor::user_id().or_abort(401)?;
+    let placed = match application::place_order(customer_id, &lines).await {
         Err(error) => match error.downcast_ref::<ProductUnavailable>() {
             Some(unavailable) => invalid!("items" => unavailable.message.clone()),
             None => return Err(error),

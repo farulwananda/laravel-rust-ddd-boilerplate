@@ -8,12 +8,10 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
             table.id();
             table.ulid("public_id").unique();
             table.foreign_id("user_id").constrained().restrict_on_delete();
-            // The customer's public id, copied on create so the API can show it without reading the Auth module.
             table.ulid("user_public_id").index();
             table.string("number").unique();
             table.string("status").index();
             table.big_integer("total_amount");
-            // Pay by this time, or the order expires and its stock goes back (orders:expire).
             table.timestamp("expires_at").index();
             table.timestamp("paid_at").nullable();
             table.timestamps();
