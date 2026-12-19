@@ -96,7 +96,7 @@ pub async fn revoke_all_tokens(user_id: u64) -> laravel::Result<()> {
 
 /// Deletes tokens that expired more than `keep` ago.
 pub async fn prune_expired_tokens(keep: Span) -> laravel::Result<u64> {
-    let cutoff = laravel::now().timestamp() - keep;
+    let cutoff = (laravel::now() - keep).timestamp();
 
     db::table("access_tokens")
         .filter(col("expires_at").lt(cutoff))

@@ -52,7 +52,7 @@ pub async fn record(entry: Entry<'_>) -> laravel::Result<()> {
 
 /// Deletes entries older than `keep`.
 pub async fn prune(keep: Span) -> laravel::Result<u64> {
-    let cutoff = laravel::now().timestamp() - keep;
+    let cutoff = (laravel::now() - keep).timestamp();
 
     db::table("activity_log")
         .filter(col("created_at").lt(cutoff))
