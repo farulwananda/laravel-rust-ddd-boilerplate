@@ -30,11 +30,13 @@ src/modules/<modul>/          satu modul bisnis (auth, catalog, order, payment)
 src/shared/                   kernel bersama, tidak menyebut modul mana pun
   api/                        envelope, error, paginasi, terjemahan pesan validasi, middleware (app key, CORS, idempotency)
   activity.rs                 log aktivitas
+  actor.rs                    id pengguna yang sedang login (diisi guard auth)
+  public_id.rs                ULID public id untuk model baru
   smtp2go.rs                  transport mail SMTP2GO
 src/routes/api.rs             memasang channel tiap modul di bawah prefix-nya
 src/console/mod.rs            jadwal semua modul dan perintah lintas modul
 src/app.rs                    middleware, mailer, error renderer, dan opsi aplikasi
-src/config/                   koneksi database, CORS, layanan
+src/config/                   koneksi database
 database/                     migrations/, seeders/
 resources/views/mail/         template email
 tests/                        tes HTTP per modul dan architecture.rs (batas antarmodul)
