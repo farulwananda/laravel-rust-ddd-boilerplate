@@ -7,7 +7,6 @@ use sha2::{Digest, Sha256};
 
 use super::User;
 
-/// What a token may be used for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
 pub enum Ability {
@@ -94,7 +93,6 @@ pub async fn revoke_all_tokens(user_id: u64) -> laravel::Result<()> {
     Ok(())
 }
 
-/// Deletes tokens that expired more than `keep` ago.
 pub async fn prune_expired_tokens(keep: Span) -> laravel::Result<u64> {
     let cutoff = (laravel::now() - keep).timestamp();
 

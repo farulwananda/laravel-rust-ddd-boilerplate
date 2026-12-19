@@ -7,6 +7,8 @@ use laravel::time::Timestamp;
 
 use super::{Role, sync_roles_and_permissions, sync_roles_of};
 
+use crate::shared::public_id;
+
 /// A customer, or a staff member when it holds a role.
 #[model(hooks, route_key = "public_id")]
 #[derive(Authenticatable)]
@@ -28,9 +30,7 @@ pub struct User {
 
 impl Hooks for User {
     async fn creating(draft: &mut Draft<Self>) -> laravel::Result<()> {
-        if draft.get(User::public_id).is_none() {
-            draft.set(User::public_id, laravel::str::ulid());
-        }
+        public_id::assign(draft, User::public_id);
 
         Ok(())
     }
@@ -48,7 +48,6 @@ pub struct UserFactory;
 impl UserFactory {
     fn definition(fake: &mut Faker) -> impl IntoCreate<User> {
         create!(User {
-            public_id: fake.ulid(),
             name: fake.name(),
             email: fake.unique().email(),
             email_verified_at: laravel::now(),

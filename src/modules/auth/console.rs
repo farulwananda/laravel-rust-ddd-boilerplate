@@ -1,5 +1,3 @@
-//! The Auth module's console commands and their schedule.
-
 use laravel::console::{Console, command};
 use laravel::prelude::*;
 use laravel::schedule::Schedule;

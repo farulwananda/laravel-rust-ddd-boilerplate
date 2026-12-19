@@ -1,6 +1,6 @@
 //! The Auth module: registration, sign-in (password, Google, access and refresh tokens), password reset, roles and
-//! permissions. Its root is what other modules may use: the access-token guard, the permission middleware, the
-//! signed-in user's id and customer details.
+//! permissions. Its root is what other modules may use: the access-token guard, the permission middleware and
+//! customer details.
 
 pub mod application;
 pub mod backoffice;
@@ -14,13 +14,10 @@ use laravel::container::singleton;
 use laravel::http::{Next, middleware};
 use laravel::prelude::*;
 
+use crate::shared::actor;
 use domain::{Ability, User};
 
-/// Required for every backoffice route.
 pub const PERMISSION_ACCESS_BACKOFFICE: &str = domain::PERMISSION_ACCESS_BACKOFFICE;
-
-/// The context key that holds the signed-in user's id (also read by the activity log).
-const USER_ID: &str = "user_id";
 
 /// Signs the request in with an access token (`Authorization: Bearer`); a refresh token is refused. Use it with
 /// `Authenticate::via::<AccessTokens>()`.
@@ -53,7 +50,7 @@ async fn signed_in(request: &Request, ability: Ability) -> laravel::Result<Optio
     };
     let user = domain::user_from_token(token, ability).await?;
     if let Some(user) = &user {
-        laravel::context::add(USER_ID, user.id);
+        actor::sign_in(user.id);
     }
 
     Ok(user)
@@ -63,16 +60,12 @@ async fn signed_in(request: &Request, ability: Ability) -> laravel::Result<Optio
 /// middleware.
 #[middleware]
 pub async fn require_permission(request: Request, next: Next, permission: &'static str) -> laravel::Result<Response> {
-    if !domain::has_permission(user_id(), permission).await? {
+    let user_id = actor::user_id().or_abort(401)?;
+    if !domain::has_permission(user_id, permission).await? {
         laravel::abort!(403);
     }
 
     Ok(next.run(request).await)
-}
-
-/// The signed-in user's id, or 0 for a guest.
-pub fn user_id() -> u64 {
-    laravel::context::get::<u64>(USER_ID).unwrap_or_default()
 }
 
 /// What other modules may know about a customer.
@@ -84,7 +77,6 @@ pub struct Customer {
     pub email: String,
 }
 
-/// The customer with `id`.
 pub async fn find_customer(id: u64) -> laravel::Result<Customer> {
     let user = User::find_or_fail(id).await?;
 

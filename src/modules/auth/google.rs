@@ -3,7 +3,6 @@
 use laravel::http::client;
 use serde::Deserialize;
 
-/// Google's OpenID userinfo endpoint.
 const USER_INFO_URL: &str = "https://www.googleapis.com/oauth2/v3/userinfo";
 
 #[derive(Debug, thiserror::Error)]
@@ -16,7 +15,6 @@ pub enum GoogleError {
     EmailMissing,
 }
 
-/// The Google account of a token.
 pub struct Profile {
     pub id: String,
     pub email: String,

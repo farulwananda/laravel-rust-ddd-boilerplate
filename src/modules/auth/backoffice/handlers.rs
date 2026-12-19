@@ -3,7 +3,6 @@ use laravel::prelude::*;
 use super::resources::{RoleResource, StaffResource, UserResource};
 use crate::modules::auth::application::{self, RoleChangeError};
 use crate::modules::auth::domain::{self, Role, User};
-use crate::modules::auth::user_id;
 use crate::shared::api;
 
 pub async fn me(Authenticated(user): Authenticated<User>) -> laravel::Result<Response> {
@@ -18,8 +17,9 @@ pub async fn me(Authenticated(user): Authenticated<User>) -> laravel::Result<Res
 
 /// The roles and the permissions each one grants. Roles are defined in code ([`Role`]).
 pub async fn list_roles() -> Response {
-    let roles: Vec<RoleResource> = Role::ALL
-        .into_iter()
+    let roles: Vec<RoleResource> = Role::VARIANTS
+        .iter()
+        .copied()
         .map(|role| RoleResource {
             name: role,
             permissions: role.permissions(),
@@ -31,9 +31,7 @@ pub async fn list_roles() -> Response {
 
 #[laravel::query]
 pub struct UserFilters {
-    /// Matches the name or email.
     search: Option<String>,
-    /// A role name; an unknown one is ignored.
     role: Option<Role>,
 }
 
@@ -74,8 +72,12 @@ pub struct AssignRolesForm {
     roles: Vec<Role>,
 }
 
-pub async fn update_user_roles(user: User, Valid(form): Valid<AssignRolesForm>) -> laravel::Result<Response> {
-    let roles = match application::assign_roles(user_id(), &user, &form.roles).await {
+pub async fn update_user_roles(
+    Authenticated(actor): Authenticated<User>,
+    user: User,
+    Valid(form): Valid<AssignRolesForm>,
+) -> laravel::Result<Response> {
+    let roles = match application::assign_roles(actor.id, &user, &form.roles).await {
         Err(error) => match error.downcast_ref::<RoleChangeError>() {
             Some(RoleChangeError::SuperAdminOnly) => {
                 return Err(api::fail(

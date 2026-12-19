@@ -1,5 +1,3 @@
-//! The Auth module's models, roles, permissions and tokens.
-
 mod permissions;
 mod role;
 mod token;

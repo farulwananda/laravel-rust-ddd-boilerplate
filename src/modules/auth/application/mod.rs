@@ -1,5 +1,3 @@
-//! The Auth module's use cases: accounts, token pairs, sessions and role changes.
-
 mod accounts;
 mod mail;
 mod roles;

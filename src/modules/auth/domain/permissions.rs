@@ -1,19 +1,15 @@
 use std::collections::HashMap;
+use std::hash::Hash;
 
-use laravel::db::{self, Builder, col, values};
+use laravel::Enum as _;
+use laravel::db::{self, Builder, Decode, IntoExpr, col, values};
 
-use super::{ALL_PERMISSIONS, Role};
+use super::{Role, all_permissions};
 
 #[derive(db::FromRow)]
 struct UserRole {
     user_id: u64,
     name: Role,
-}
-
-#[derive(db::FromRow)]
-struct Named {
-    id: u64,
-    name: String,
 }
 
 /// The user's roles, sorted.
@@ -51,7 +47,6 @@ pub async fn permissions_of(user_id: u64) -> laravel::Result<Vec<String>> {
         .await
 }
 
-/// Whether one of the user's roles grants `permission`.
 pub async fn has_permission(user_id: u64, permission: &str) -> laravel::Result<bool> {
     granted(user_id)
         .filter(col("permissions.name").eq(permission))
@@ -72,30 +67,27 @@ fn granted(user_id: u64) -> Builder {
         .filter(col("user_roles.user_id").eq(user_id))
 }
 
-/// The ids of the users who hold `role`.
 pub async fn users_with_role(role: Role) -> laravel::Result<Vec<u64>> {
     db::table("user_roles")
         .join("roles", col("roles.id").eq(col("user_roles.role_id")))
-        .filter(col("roles.name").eq(role.name()))
+        .filter(col("roles.name").eq(role))
         .pluck("user_roles.user_id")
         .await
 }
 
 /// Replaces the user's roles. The roles must already exist ([`sync_roles_and_permissions`]).
 pub async fn sync_roles_of(user_id: u64, roles: &[Role]) -> laravel::Result<()> {
-    let names: Vec<&str> = roles.iter().map(|role| role.name()).collect();
-
     db::transaction(async |_| {
         db::table("user_roles")
             .filter(col("user_id").eq(user_id))
             .delete()
             .await?;
-        if names.is_empty() {
+        if roles.is_empty() {
             return Ok(());
         }
 
         let ids: Vec<u64> = db::table("roles")
-            .filter(col("name").is_in(names.clone()))
+            .filter(col("name").is_in(roles.to_vec()))
             .pluck("id")
             .await?;
         db::table("user_roles")
@@ -115,12 +107,12 @@ pub async fn sync_roles_of(user_id: u64, roles: &[Role]) -> laravel::Result<()> 
 /// also run by the seeder) after adding a permission or changing a role.
 pub async fn sync_roles_and_permissions() -> laravel::Result<()> {
     db::transaction(async |_| {
-        let permission_ids = ensure_named("permissions", ALL_PERMISSIONS).await?;
-        let role_names: Vec<&str> = Role::ALL.iter().map(|role| role.name()).collect();
-        let role_ids = ensure_named("roles", &role_names).await?;
+        let permissions: Vec<String> = all_permissions().into_iter().map(str::to_owned).collect();
+        let permission_ids = ensure_named("permissions", &permissions).await?;
+        let role_ids = ensure_named("roles", Role::VARIANTS).await?;
 
-        for role in Role::ALL {
-            let role_id = role_ids[role.name()];
+        for role in Role::VARIANTS {
+            let role_id = role_ids[role];
             db::table("role_permissions")
                 .filter(col("role_id").eq(role_id))
                 .delete()
@@ -139,15 +131,19 @@ pub async fn sync_roles_and_permissions() -> laravel::Result<()> {
     .await
 }
 
-async fn ensure_named(table: &str, names: &[&str]) -> laravel::Result<HashMap<String, u64>> {
+/// Inserts the missing `names` into `table` and returns the id of each.
+async fn ensure_named<N>(table: &str, names: &[N]) -> laravel::Result<HashMap<N, u64>>
+where
+    N: IntoExpr + Decode + Clone + Eq + Hash + Send + Sync + 'static,
+{
     let now = laravel::now().timestamp();
     let rows: Vec<_> = names
         .iter()
-        .map(|name| values! { name: *name, created_at: now, updated_at: now })
+        .map(|name| values! { name: name.clone(), created_at: now, updated_at: now })
         .collect();
     db::table(table).insert_or_ignore(rows).await?;
 
-    let found: Vec<Named> = db::table(table)
+    let found: Vec<(u64, N)> = db::table(table)
         .filter(col("name").is_in(names.to_vec()))
         .select(["id", "name"])
         .get()
@@ -160,5 +156,5 @@ async fn ensure_named(table: &str, names: &[&str]) -> laravel::Result<HashMap<St
         )));
     }
 
-    Ok(found.into_iter().map(|row| (row.name, row.id)).collect())
+    Ok(found.into_iter().map(|(id, name)| (name, id)).collect())
 }
