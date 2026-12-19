@@ -5,6 +5,8 @@ use serde_json::{Value, json};
 
 use super::{Product, title_case};
 
+use crate::shared::public_id;
+
 #[model(hooks, route_key = "public_id")]
 pub struct Category {
     pub id: u64,
@@ -48,9 +50,7 @@ impl Category {
 
 impl Hooks for Category {
     async fn creating(draft: &mut Draft<Self>) -> laravel::Result<()> {
-        if draft.get(Category::public_id).is_none() {
-            draft.set(Category::public_id, laravel::str::ulid());
-        }
+        public_id::assign(draft, Category::public_id);
         if let Some(slug) = draft.get(Category::name).map(|name| slug_for(name)) {
             draft.set(Category::slug, slug);
         }
@@ -58,7 +58,6 @@ impl Hooks for Category {
         Ok(())
     }
 
-    /// Keeps the slug in step with the name.
     async fn updating(&mut self, changes: &Changes<Self>) -> laravel::Result<()> {
         if changes.has(Category::name) {
             self.slug = slug_for(&self.name);
@@ -74,7 +73,6 @@ pub struct CategoryFactory;
 impl CategoryFactory {
     fn definition(fake: &mut Faker) -> impl IntoCreate<Category> {
         create!(Category {
-            public_id: fake.ulid(),
             name: title_case(&format!("{} {}", fake.unique().word(), fake.word())),
         })
     }

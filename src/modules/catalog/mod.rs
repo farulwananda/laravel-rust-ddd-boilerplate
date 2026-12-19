@@ -11,3 +11,5 @@ pub use stock::{ProductSnapshot, ProductUnavailable, release_stock, reserve_stoc
 
 pub const PERMISSION_VIEW: &str = "catalog.view";
 pub const PERMISSION_MANAGE: &str = "catalog.manage";
+/// Every permission of this module; the Auth module's roles grant them.
+pub const PERMISSIONS: &[&str] = &[PERMISSION_VIEW, PERMISSION_MANAGE];

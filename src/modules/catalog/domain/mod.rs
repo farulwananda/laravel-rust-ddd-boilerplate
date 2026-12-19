@@ -1,5 +1,3 @@
-//! The Catalog module's models.
-
 mod category;
 mod product;
 

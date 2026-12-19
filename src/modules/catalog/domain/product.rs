@@ -6,6 +6,8 @@ use serde_json::{Value, json};
 
 use super::{Category, title_case};
 
+use crate::shared::public_id;
+
 #[model(hooks, route_key = "public_id")]
 pub struct Product {
     pub id: u64,
@@ -24,7 +26,6 @@ pub struct Product {
 }
 
 impl Product {
-    /// The products on sale.
     pub fn on_sale() -> Condition {
         Product::is_active.eq(true)
     }
@@ -48,9 +49,7 @@ impl Hooks for Product {
     /// Makes the slug from the first name and keeps it on rename, so product links stay valid; the suffix keeps
     /// products with the same name apart.
     async fn creating(draft: &mut Draft<Self>) -> laravel::Result<()> {
-        if draft.get(Product::public_id).is_none() {
-            draft.set(Product::public_id, laravel::str::ulid());
-        }
+        public_id::assign(draft, Product::public_id);
         if draft.get(Product::slug).is_none() {
             let name = draft.get(Product::name).map(|name| name.slug()).unwrap_or_default();
             let slug = format!("{name}-{}", laravel::str::random(6).to_lowercase());
@@ -67,7 +66,6 @@ pub struct ProductFactory;
 impl ProductFactory {
     fn definition(fake: &mut Faker) -> impl IntoCreate<Product> {
         create!(Product {
-            public_id: fake.ulid(),
             category: Category::factory(),
             name: title_case(&format!("{} {}", fake.unique().word(), fake.words(2))),
             description: Some(fake.sentence()),
