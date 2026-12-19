@@ -2,3 +2,4 @@
 
 pub mod activity;
 pub mod api;
+pub mod smtp2go;

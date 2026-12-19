@@ -1,3 +1,4 @@
+use laravel::config::mail::MailerConfig;
 use laravel::foundation::ApplicationBuilder;
 use laravel::http::middleware::{HandleCors, SecurityHeaders, TrustHosts};
 use laravel::{Application, model};
@@ -5,6 +6,7 @@ use laravel::{Application, model};
 use crate::modules::auth::domain::User;
 use crate::routes;
 use crate::shared::api;
+use crate::shared::smtp2go::{Smtp2goSettings, Smtp2goTransport};
 
 laravel::db::migrations!(fn migrations = "database/migrations");
 
@@ -12,6 +14,16 @@ pub fn configure() -> ApplicationBuilder {
     Application::configure()
         .with_migrations(migrations())
         .with_schema(laravel::db::schema!("database/schema"))
+        .with_config(|config, _| {
+            config.mail.add_mailer("smtp2go", MailerConfig::custom("smtp2go"));
+        })
+        .with_services(|app| {
+            app.mail().extend("smtp2go", async |app, _mailer| {
+                let api_key = app.config().section::<Smtp2goSettings>().api_key.clone();
+
+                Ok(Smtp2goTransport { api_key })
+            });
+        })
         .with_auth(|auth, _| {
             auth.session::<model::Users<User>>();
         })

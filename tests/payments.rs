@@ -47,6 +47,7 @@ fn doku_sandbox() -> Application {
 /// Answers the B2B token endpoint, then `transaction` for every other call.
 fn fake_doku(transaction: Value) -> client::HttpFake {
     client::fake()
+        .prevent_stray_requests()
         .with(
             "*/authorization/v1/access-token/b2b",
             json!({ "responseCode": "2007300", "accessToken": "b2b-token", "expiresIn": "900" }),
@@ -233,7 +234,7 @@ async fn a_pending_payment_is_reused(app: Application) {
     let (customer, token) = customer().await;
     let unpaid = order_of(&customer).create().await.unwrap();
     let existing = payment_of(&unpaid).create().await.unwrap();
-    let gateway = client::fake();
+    let gateway = client::fake().prevent_stray_requests();
 
     app.post(format!("/api/v1/orders/{}/payments", unpaid.public_id))
         .header("x-api-key", API_KEY)
@@ -533,6 +534,7 @@ async fn a_virtual_account_counts_as_paid_only_with_a_payment_request_id(app: Ap
         json!({ "responseCode": "2002600", "virtualAccountData": data })
     };
     let gateway = client::fake()
+        .prevent_stray_requests()
         .with(
             "*/authorization/v1/access-token/b2b",
             json!({ "responseCode": "2007300", "accessToken": "b2b-token" }),

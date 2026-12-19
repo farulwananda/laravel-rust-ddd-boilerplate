@@ -180,7 +180,7 @@ async fn logging_out_revokes_the_session(app: Application) {
 
 #[laravel::test]
 async fn logging_in_with_google_creates_a_verified_user(app: Application) {
-    let _http = client::fake().with(
+    let _http = client::fake().prevent_stray_requests().with(
         "www.googleapis.com/*",
         json!({ "sub": "google-123", "email": "Sari@Gmail.com", "name": "Sari" }),
     );
@@ -200,7 +200,7 @@ async fn logging_in_with_google_creates_a_verified_user(app: Application) {
 #[laravel::test]
 async fn logging_in_with_google_links_an_existing_account(app: Application) {
     let user = User::factory().create().await.unwrap();
-    let _http = client::fake().with(
+    let _http = client::fake().prevent_stray_requests().with(
         "www.googleapis.com/*",
         json!({ "sub": "google-456", "email": user.email }),
     );
@@ -219,7 +219,9 @@ async fn logging_in_with_google_links_an_existing_account(app: Application) {
 
 #[laravel::test]
 async fn logging_in_with_an_invalid_google_token(app: Application) {
-    let _http = client::fake().with("www.googleapis.com/*", client::response().status(401));
+    let _http = client::fake()
+        .prevent_stray_requests()
+        .with("www.googleapis.com/*", client::response().status(401));
 
     app.post("/api/v1/auth/google")
         .header("x-api-key", API_KEY)
