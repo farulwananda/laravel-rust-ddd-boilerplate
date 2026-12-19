@@ -1,12 +1,9 @@
-use std::net::IpAddr;
-
 use laravel::config::Section;
 use laravel::http::{Next, middleware};
 use laravel::prelude::*;
 
 use super::{ApiSettings, HEADER_API_KEY, HEADER_IDEMPOTENCY_KEY, HEADER_IDEMPOTENT_REPLAYED, fail};
 
-/// The request headers browsers may send cross-origin.
 const CORS_ALLOWED_HEADERS: &str = "content-type, accept, authorization, x-requested-with";
 
 /// Adds the browser hardening headers to every response, keeping any a handler set itself.
@@ -43,7 +40,7 @@ pub async fn security_headers(settings: Section<ApiSettings>, request: Request, 
 #[middleware]
 pub async fn trusted_host(settings: Section<ApiSettings>, request: Request, next: Next) -> laravel::Result<Response> {
     let hosts = &settings.trusted_hosts;
-    if hosts.is_empty() || is_loopback(request.ip()) {
+    if hosts.is_empty() || request.ip().is_loopback() {
         return Ok(next.run(request).await);
     }
 
@@ -94,8 +91,4 @@ pub async fn cors_origin(settings: Section<ApiSettings>, request: Request, next:
         ("access-control-max-age", "600"),
         ("vary", "Origin"),
     ]))
-}
-
-fn is_loopback(ip: IpAddr) -> bool {
-    ip.is_loopback()
 }

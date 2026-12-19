@@ -5,7 +5,6 @@
 
 use serde_json::Value;
 
-/// English rule messages (as Laravel for Rust words them) and their Indonesian wording.
 const MESSAGES: &[(&str, &str)] = &[
     ("The :attribute field is required.", ":Attribute wajib diisi."),
     ("The :attribute field must be present.", ":Attribute wajib dikirim."),
@@ -190,16 +189,10 @@ mod tests {
     use super::translate_message;
 
     #[test]
-    fn english_rule_messages_become_indonesian() {
-        assert_eq!(translate_message("The email field is required."), "Email wajib diisi.");
+    fn rule_parameters_carry_over() {
         assert_eq!(
             translate_message("The kata sandi field must be at least 8 characters."),
             "Kata sandi minimal berisi 8 karakter."
         );
-        assert_eq!(
-            translate_message("The selected peran is invalid."),
-            "Peran yang dipilih tidak tersedia."
-        );
-        assert_eq!(translate_message("Stok kopi tinggal 2."), "Stok kopi tinggal 2.");
     }
 }

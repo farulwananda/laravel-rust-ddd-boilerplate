@@ -14,7 +14,6 @@ pub struct Error {
     pub message: String,
 }
 
-/// Fails with `status` and a message the client may read.
 pub fn fail(status: u16, message: impl Into<String>) -> laravel::Error {
     laravel::Error::new(
         status,
@@ -24,7 +23,6 @@ pub fn fail(status: u16, message: impl Into<String>) -> laravel::Error {
     )
 }
 
-/// The message of a 422 whose field errors are under `data`.
 const MESSAGE_VALIDATION_FAILED: &str = "Ada data yang perlu diperbaiki.";
 
 /// Renders every error in the envelope, on every path (this app is an API only, so unknown URLs answer JSON too).
@@ -47,7 +45,6 @@ pub fn render_error(response: Response, error: &laravel::Error, _request: &Reque
     response.with_body(Json(body))
 }
 
-/// The text of a status for errors that carry none of their own.
 fn generic_message(status: StatusCode) -> &'static str {
     match status.as_u16() {
         400 => "Permintaan tidak valid.",

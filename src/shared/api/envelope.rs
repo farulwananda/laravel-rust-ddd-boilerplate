@@ -2,7 +2,6 @@ use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde::Serialize;
 
-/// The message of a successful response that has nothing more specific to say.
 pub const MESSAGE_OK: &str = "Permintaan berhasil diproses.";
 
 /// Every response body: `{code, success, message, data?, meta?, server_time}`. DOKU webhooks are the exception:
@@ -19,7 +18,6 @@ pub(super) struct Envelope<T: Serialize> {
     pub server_time: String,
 }
 
-/// Describes one page of a list.
 #[derive(Serialize)]
 pub(super) struct PageMeta {
     pub current_page: u64,
@@ -47,22 +45,18 @@ impl<T: Serialize> Envelope<T> {
     }
 }
 
-/// Answers `status` with `message` and `data`.
 pub fn respond(status: StatusCode, message: impl Into<String>, data: impl Serialize) -> Response {
     Envelope::new(status, message, Some(data), None).into_response()
 }
 
-/// Answers 200 with `data` and the generic success message.
 pub fn ok(data: impl Serialize) -> Response {
     respond(StatusCode::OK, MESSAGE_OK, data)
 }
 
-/// Answers 201 with the created record.
 pub fn created(message: impl Into<String>, data: impl Serialize) -> Response {
     respond(StatusCode::CREATED, message, data)
 }
 
-/// Answers 200 with only a message.
 pub fn message(message: impl Into<String>) -> Response {
     Envelope::<()>::new(StatusCode::OK, message, None, None).into_response()
 }

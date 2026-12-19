@@ -6,10 +6,6 @@ use laravel::prelude::*;
 use laravel::time::Span;
 use serde_json::{Value, json};
 
-/// The context key the access-token guard stores the signed-in user's id under.
-pub const CAUSER_CONTEXT_KEY: &str = "user_id";
-
-/// One change to record.
 pub struct Entry<'a> {
     /// Groups entries, such as "catalog" or "auth".
     pub log: &'a str,
@@ -24,9 +20,8 @@ pub struct Entry<'a> {
     pub properties: Value,
 }
 
-/// Writes `entry` to the activity log.
 pub async fn record(entry: Entry<'_>) -> laravel::Result<()> {
-    let causer = laravel::context::get::<u64>(CAUSER_CONTEXT_KEY);
+    let causer = super::actor::user_id();
 
     db::table("activity_log")
         .insert(values! {
@@ -50,7 +45,6 @@ pub async fn record(entry: Entry<'_>) -> laravel::Result<()> {
     Ok(())
 }
 
-/// Deletes entries older than `keep`.
 pub async fn prune(keep: Span) -> laravel::Result<u64> {
     let cutoff = (laravel::now() - keep).timestamp();
 

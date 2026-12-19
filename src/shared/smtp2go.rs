@@ -11,7 +11,6 @@ use laravel::http::client;
 use laravel::mail::{Address, Email, SentMessage, Transport};
 use serde_json::{Value, json};
 
-/// SMTP2GO's send API.
 const ENDPOINT: &str = "https://api.smtp2go.com/v3/email/send";
 
 /// The API key from the SMTP2GO dashboard (Sending > API Keys), with the "Emails" permission.
@@ -75,7 +74,6 @@ impl Transport for Smtp2goTransport {
     }
 }
 
-/// SMTP2GO did not send the email.
 #[derive(Debug, thiserror::Error)]
 #[error("SMTP2GO did not send the email{}: {reason}", status.map(|code| format!(" (HTTP {code})")).unwrap_or_default())]
 pub struct NotSent {

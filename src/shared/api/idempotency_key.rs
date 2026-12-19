@@ -9,7 +9,6 @@ use sha2::{Digest, Sha256};
 
 use super::{ApiSettings, HEADER_IDEMPOTENCY_KEY, HEADER_IDEMPOTENT_REPLAYED, fail};
 
-/// The largest response body kept for a replay.
 const MAX_STORED_BODY: usize = 1 << 20;
 
 /// Replays a create sent again with the same `Idempotency-Key` and body (Stripe-style) instead of running it twice:
@@ -64,7 +63,6 @@ pub async fn idempotency(
     result
 }
 
-/// A response kept for replay.
 #[derive(Serialize, Deserialize)]
 struct StoredResponse {
     signature: String,
@@ -148,7 +146,7 @@ fn is_valid_key(key: &str) -> bool {
 }
 
 fn scope(request: &Request) -> String {
-    match laravel::context::get::<u64>("user_id") {
+    match crate::shared::actor::user_id() {
         Some(id) => format!("u:{id}"),
         None => format!("ip:{}", request.ip()),
     }

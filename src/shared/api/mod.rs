@@ -18,9 +18,7 @@ pub use pagination::{Page, paginated};
 pub use security::{cors_origin, security_headers, trusted_host};
 pub use settings::ApiSettings;
 
-/// Carries the app's key on every client and backoffice route ([`require_app_key`]).
 pub const HEADER_API_KEY: &str = "x-api-key";
 /// Makes a create safe to retry: the same key and payload return the same response.
 pub const HEADER_IDEMPOTENCY_KEY: &str = "idempotency-key";
-/// Set on a response replayed for a repeated `Idempotency-Key`.
 pub const HEADER_IDEMPOTENT_REPLAYED: &str = "idempotent-replayed";
