@@ -1,0 +1,48 @@
+# Production stack (Dokploy-style). Every service runs the same image; docker/entrypoint.sh starts the process named
+# in `command`. MySQL and Redis are external (e.g. Dokploy databases on dokploy-network). The domain points at the
+# `web` service, port 8000. Set APP_TRUSTED_HOSTS, CORS_ALLOWED_ORIGINS and API_KEY in .env.
+
+x-api: &api
+  build: .
+  restart: unless-stopped
+  # The worker finishes its running jobs after SIGTERM; give it a little longer than a job may take.
+  stop_grace_period: 75s
+  env_file: .env
+  volumes:
+    # Local-disk files (when FILESYSTEM_DISK is not s3), shared by every process.
+    - storage:/srv/app/storage/app
+  networks:
+    - dokploy-network
+    - default
+
+services:
+  web:
+    <<: *api
+    command: ["web"]
+    stop_grace_period: 30s
+    expose:
+      - "8000"
+    # /up skips the trusted host check, and the request comes from 127.0.0.1 inside the container anyway.
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8000/up"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+
+  # Payment emails (OrderPaid) and other queued listeners.
+  queue:
+    <<: *api
+    command: ["worker", "--max-time=3600"]
+
+  # orders:expire (every minute), payments:check-pending (every 5 minutes), daily prune tasks.
+  scheduler:
+    <<: *api
+    command: ["scheduler"]
+
+volumes:
+  storage:
+
+networks:
+  dokploy-network:
+    external: true

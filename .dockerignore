@@ -1,0 +1,13 @@
+.git
+.env
+.env.*
+!.env.example
+/target
+/storage/*.sqlite*
+/storage/app
+/storage/framework
+/storage/logs
+*.log
+.DS_Store
+/.agents
+/.claude
