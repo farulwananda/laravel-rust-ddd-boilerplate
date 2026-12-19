@@ -1,48 +1,74 @@
-# Laravel for Rust Application
+# AGENTS.md — laravel-rust-ddd-boilerplate
 
-This is a full-stack Laravel for Rust application with an Inertia + React + TypeScript + Tailwind frontend.
+Backend-only API boilerplate on Laravel for Rust in a modular DDD structure: auth (register, login, Google login, password reset, refresh tokens), roles and permissions, catalog, orders, and DOKU payments (Virtual Account and QRIS). Port of `laravel-ddd-boilerplate` (PHP) and `laravel-go-ddd-boilerplate` (Go).
 
-## Project Layout
+## How to work
 
-- `src/app.rs` — Application configuration (`Application::configure()`), migrations, auth, routing, and middleware.
-- `src/routes/` — Route definitions (`web.rs`, `api.rs`, `channels.rs`).
-- `src/http/handlers/` — Request handlers organized by resource.
-- `src/http/middleware/` — Application middleware (including `HandleInertiaRequests`).
-- `src/models/` — Database models and factories.
-- `src/config/` — Application configuration structs.
-- `src/console/` — Console commands.
-- `src/events/` & `src/listeners/` — Application events and listeners.
-- `database/migrations/` — Database migrations.
-- `resources/js/pages/` — Inertia React page components.
-- `tests/` — Feature and direct component tests (`#[laravel::test]`).
+1. **Think before coding.** State your assumptions. If there are several interpretations, name them instead of picking one silently. Ask only when the answer cannot be found in the code; if it can be inferred, proceed.
+2. **Simplicity first.** Write the minimum code that solves the request. No features, abstractions, or configuration that were not asked for. If 200 lines could be 50, rewrite it.
+3. **Surgical changes.** Touch only what the task needs. Don't "improve" adjacent code, comments, or formatting. Match the existing style. If you notice unrelated dead code, mention it; don't delete it. Remove only the imports/variables your own change made unused.
+4. **Goal-driven execution.** Define a check for "done": for a bug, write a test that reproduces it, then make it pass. For multi-step work, state a short plan as `step -> verify: check`. If you cannot run the tests, say so; never claim they passed.
 
-## Commands
+## Code structure
 
-- Run tests: `cargo test` (filter by name, e.g. `cargo test posts`)
-- Run app commands: `laravel <command>` (e.g. `laravel route:list`, `laravel list`, `laravel migrate`), or `cargo run -- <command>` if the `laravel` CLI is not installed
-- Lint Rust: `cargo clippy --all-targets`
-- Format Rust: `cargo fmt`
-- Typecheck frontend: `npm run types:check`
-- Lint/format frontend: `npm run check` / `npm run check:fix`
-- Build frontend assets: `npm run build` (or `npm run build:ssr` for SSR)
+- Use the framework's own tools first: typed request bodies with `#[laravel::input]` and `#[validate(...)]` (`Valid<T>`, `Query<T>`), `require_permission` (authorization), models and typed queries (data access), `#[derive(Section)]` settings. Don't build replacement layers; there is no repository layer, so don't add one.
+- Never guess Laravel for Rust APIs from Laravel PHP or other Rust frameworks: read the docs of the installed version (`~/.cargo/registry/src/*/laravel-rust-0.4.0/docs/*.md`, see the `writing-laravel-rust-apps` skill).
+- Each business area is a module in `src/modules/<module>/` (`auth`, `catalog`, `order`, `payment`):
+  - the root `mod.rs` (and files it declares privately, such as `catalog/stock.rs`) is the module's public surface: permissions, events, and the functions other modules may call, implemented right there (no wrappers around `domain`).
+  - `domain/` — models with their factories, statuses, domain errors and rules. No HTTP and no infrastructure.
+  - `application/` — use cases (one function each, e.g. `place_order`, `expire_orders`), settings, listeners and mail.
+  - `client`, `backoffice`, `webhooks` — handlers, request bodies, resources and `routes` per channel (a file, or a folder with `forms.rs`, `handlers.rs`, `resources.rs` when it grows). Channels don't share code.
+  - `console.rs` — the module's commands and its `schedule` function.
+  - adapters for external services (`auth/google.rs`, `payment/doku/`). There is one gateway, so `Doku` is a concrete type that speaks the domain's types (`VirtualAccountRequest`, `Instruction`); add a trait only when a second gateway arrives.
+- Another module is used only through its root (`crate::modules::<other>::Item`), never its submodules. Dependencies between modules run one way (payment → order → catalog, auth): a module calls the one it depends on directly, and an event goes only the other way (e.g. `order::OrderExpired`, which Payment listens to). The one exception is the role table in `auth/domain/role.rs`, which reads each module's permission names from its root. `src/shared/` (`api`, `activity`, `smtp2go`) is the shared kernel every module may use; it names no module. `tests/architecture.rs` enforces both rules. Fix the code, not the rule.
+- Wiring is explicit and lives outside the modules: routes in `src/routes/api.rs` (under `/api`: `/v1`, `/backoffice/v1` with the `backoffice.access` permission, `/webhooks`), the schedule and app-wide commands in `src/console/mod.rs` (calling each module's `schedule`), mailers, middleware and the error renderer in `src/app.rs`. Commands, listeners and settings sections register themselves through their attributes.
+- API versions live only in the URL prefix, not in folders; don't add `v1` modules. Only a breaking change gets a new version: a `v2` module beside the channel with only the changed handlers, mounted under `/api/v2`; the domain and application layers are not copied.
+- Put logic in `application/` only when it is a real use case or is used in 2+ places; a plain read stays in the handler.
+- Settings are `#[derive(Section)]` structs with `#[env(...)]` fields in the module that owns them, read with the `Section<T>` extractor or `laravel::config().section::<T>()`.
+- Migrations and seeders stay in `database/` (not in modules); factories live next to their model.
+- Follow the patterns already present in the area you are changing. Don't create new base folders or add dependencies without approval.
 
-## Conventions
+## API responses
 
-- Check the installed framework docs first. Never guess Laravel for Rust APIs from Laravel PHP or other Rust frameworks—use the `writing-laravel-rust-apps` skill to locate and read the exact Markdown docs for the installed `laravel-rust` version.
-- Check sibling files before adding new code and match the application's existing patterns. Be disciplined about creating new folders—organize cleanly by domain, keep a model's factory and policy in the same file as the model, and group small sets of events or listeners together rather than splitting every type into its own file.
-- Keep handlers lean and resource-oriented, using standard CRUD actions (`index`, `show`, `create`, `store`, `edit`, `update`, `destroy`). When an operation doesn't fit those verbs, create a focused sub-resource handler module rather than adding custom verb functions to an existing resource.
-- Write expressive, direct, idiomatic Rust. Favor clear domain names, short cohesive functions, and shallow structure over layers of indirection (no speculative repositories or abstract wrappers). Use comments sparingly—only for a non-obvious *why*, never to narrate what the code does.
-- Keep tests straightforward and focused on app behavior. Write HTTP feature tests (`app.get`, `app.post`, etc.) with subsystem fakes (`queue::fake`, `mail::fake`, etc.), and test jobs, listeners, and scheduled logic directly in their own test files. Verify changes with real tests rather than throwaway scripts, and do not test framework behavior itself.
+- Every response uses the envelope `{code, success, message, data?, meta?, server_time}` from `shared::api`. Lists use `api::paginated` (`meta`: `current_page`, `last_page`, `per_page`, `total`; `page`/`per_page` 1–100, default 15). Creates answer 201.
+- Errors are rendered once in `shared::api::render_error`: validation errors go under `data`; other errors answer the generic text of their status. To show the client a specific message, return a validation error (`invalid!`) or `api::fail(status, message)`. Domain errors that need a status are typed errors wrapped with it (`laravel::Error::new(422, ProductUnavailable)`), so callers can still `downcast_ref` them.
+- DOKU webhooks are the exception: they answer in DOKU's own format and read the raw body to check the signature.
+- Messages are Indonesian literals; every client-facing text and validation message is Indonesian. The framework words rule messages in English, so `shared/api/lang.rs` translates them in the renderer; give every field an Indonesian `label`.
+- There is no input-normalizing middleware (unlike Go): route parameters are typed (`Params<Ulid>`, model binding by `public_id`) and typed query/body structs read text booleans (`?is_active=1`).
+- Middleware: security headers, trusted hosts (`APP_TRUSTED_HOSTS`) and CORS (`CORS_ALLOWED_ORIGINS`) from `shared::api`. Client and backoffice channels require the `X-Api-Key` header (`API_KEY`); webhooks don't. `/up` skips them.
+- Signed-in routes use the auth module's `AccessTokens` guard (access tokens only; refresh tokens work only on `/auth/refresh` through `RefreshTokens`).
+- A `POST` that creates money-related records (orders, payments) uses `api::idempotency`: the same `Idempotency-Key` with the same body replays the stored response with `Idempotent-Replayed: true`.
+- IDs: a model the API shows has a lowercase ULID `public_id`. Routes, request fields and resources use only `public_id` (output as `id`); the numeric `id` stays internal. A reference to another module's record stores that record's public id next to the foreign key on create (e.g. `order_items.product_public_id`), so no module reads another module's tables to show it.
+
+## This project
+
+- Laravel for Rust v0.4.0 (crate `laravel-rust`, imported as `laravel`; the library is `app`), Rust 1.99+. SQLite locally (`DATABASE_URL=sqlite://storage/app/database.sqlite?mode=rwc`), MySQL in production (features `database-mysql`, `database-sqlite`, `redis`, `s3`, `sqs`); tests use in-memory SQLite from `app::testing`.
+- Tests: `cargo test` (narrow with `cargo test --test orders`) · Lint: `cargo clippy --all-targets -- -D warnings` · Format: `cargo fmt` · App commands: `cargo run -- <command>` (e.g. `cargo run -- route:list`, `cargo run -- migrate`).
+- Roles and permissions live in `modules/auth/domain`; `auth:sync-roles` writes them to the database and runs on every deploy (the Docker `web` entrypoint runs it after `migrate`) and in the seeder. The super admin holds every permission like an admin; only it may grant or remove the super admin role.
+- Background work: the queue sends mail (`OrderPaid` → payment-success email) and the scheduler runs `orders:expire` (every minute, releases stock), `payments:check-pending` (every 5 minutes, asks DOKU) and the daily `auth:prune-tokens` and `activity:prune`. Both must run in production.
+- Catalog changes and role changes are recorded in the activity log (`shared/activity.rs`). Mail can go through SMTP2GO (`MAIL_MAILER=smtp2go`, `SMTP2GO_API_KEY`; HTTP API transport in `shared/smtp2go.rs`); files through S3 (`FILESYSTEM_DISK=s3`).
+- DOKU private keys may be PKCS#1, PKCS#8 or encrypted PKCS#8 PEM (`DOKU_PRIVATE_KEY_PASSPHRASE`). Legacy encrypted PEM (`Proc-Type: 4,ENCRYPTED`) is not supported; convert it with `openssl pkcs8 -topk8`.
+- `.env.example`: the framework's own keys stay at the top as they ship; every key this project adds goes below them in a `# ===` section per category.
+- Docker: one image (`Dockerfile`, `docker/`) runs `web`, `worker` or `scheduler` via `docker/entrypoint.sh`; `docker-compose.yml` starts all three. Only `web` migrates (`RUN_MIGRATIONS`).
+- Database (production-safe): store enum values in string columns as a `#[derive(Enum)]` Rust enum, never a database enum; index every column a list or job filters or sorts on; add foreign keys for every relation. Money is whole rupiah in big integers (`i64`). Calendar spans (days) go on zoned time (`laravel::now() - 1.day()`), not on a `Timestamp`.
+- Rust: expressive, direct and idiomatic; short cohesive functions; comments only for a non-obvious *why*.
+- Tests: HTTP feature tests in `tests/` with factories (and their states) and subsystem fakes (`mail::fake`, `client::fake().prevent_stray_requests()`); test listeners and commands directly. Don't delete tests without approval.
 
 ## Skills
 
-Load the relevant skill under `.agents/skills/` when working on these areas:
+Load the relevant skill under `.agents/skills/` before working in that area: `writing-laravel-rust-apps`, `database-and-models`, `validation-and-input`, `auth-and-authorization`, `queues-and-workflows`, `testing-laravel-rust-apps`, `upgrading-laravel-rust`.
 
-- `writing-laravel-rust-apps` — Locating version-matched framework docs, application structure, resource handlers, action functions, and Rust style.
-- `database-and-models` — Models, typed queries, relationships, forward-only migrations, schema builder, and factories.
-- `validation-and-input` — Typed request bodies (`Valid<T>`), query structs (`Query<T>`), authorization hooks, and custom rules.
-- `auth-and-authorization` — Session/request authentication, auth pages, `#[policy]` structs, and permission checks.
-- `queues-and-workflows` — Queued jobs, durable workflows, events, listeners, and scheduled tasks.
-- `testing-laravel-rust-apps` — Writing feature tests, database/factory/seeder setup, faking subsystems, and testing jobs and scheduled code directly.
-- `inertia-frontend` — Building Inertia v3 + React + TypeScript pages, forms, shared props, and Vite Plus assets.
-- `upgrading-laravel-rust` — Upgrading `laravel-rust` to the latest release and applying applicable changes from the bundled `docs/upgrade.md`.
+## Commits
+
+- Conventional Commits; the summary and body are in Indonesian, the type and scope stay as below: `type(scope): ringkasan`. Types: `feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `chore`, `build`, `ci`. The scope names the feature or area: a module (`auth`, `catalog`, `order`, `payment`) or a shared area (`shared`, `mail`, `console`, `docker`, `env`, `deps`).
+- Summary as a short imperative phrase (`tambah`, `perbaiki`, `ubah`), lower case, no trailing period, at most ~72 characters, e.g. `feat(payment): tambah cek status pembayaran ke DOKU`.
+- A body after a blank line explains why and what changes in behaviour (not a file list); wrap at ~100 characters. Only a trivial change (typo, formatting) may skip it. A breaking API change adds `BREAKING CHANGE: ...` in the footer.
+- One commit per logical change; tests, migrations and docs for that change go in the same commit.
+- Commit only when asked; never commit `.env`, keys or other secrets.
+- No `Co-Authored-By` or other AI attribution trailers; the owner is the only author.
+
+## Presentation PDFs
+
+- Put presentation PDFs in `docs/presentations/`, never in `prd/`, `assets/`, or the repo root.
+- File name: `<topic>-<YYYY-MM-DD>.pdf`, topic in lowercase kebab-case in the document's language (e.g. `alur-bisnis-progres-fitur-2026-12-07.pdf`). The date is when the content was current, not the export date.
+- A new edition of the same topic replaces the old file (git history keeps old editions). Update its link in `docs/README.md` (or in `docs/presentations/README.md` when the repo keeps that index, linked from `docs/README.md`) in the same commit.
