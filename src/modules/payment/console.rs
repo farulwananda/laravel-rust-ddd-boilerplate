@@ -1,5 +1,3 @@
-//! The Payment module's console commands and their schedule.
-
 use laravel::console::{Console, command};
 use laravel::schedule::Schedule;
 

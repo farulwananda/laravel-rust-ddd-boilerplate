@@ -5,6 +5,8 @@ use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::shared::public_id;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
 pub enum PaymentMethod {
@@ -19,6 +21,29 @@ pub enum Bank {
     Bri,
     Mandiri,
     Bni,
+}
+
+/// How a customer pays: a virtual account at one bank, or QRIS.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Channel {
+    VirtualAccount(Bank),
+    Qris,
+}
+
+impl Channel {
+    pub fn method(self) -> PaymentMethod {
+        match self {
+            Channel::VirtualAccount(_) => PaymentMethod::VirtualAccount,
+            Channel::Qris => PaymentMethod::Qris,
+        }
+    }
+
+    pub fn bank(self) -> Option<Bank> {
+        match self {
+            Channel::VirtualAccount(bank) => Some(bank),
+            Channel::Qris => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
@@ -67,9 +92,7 @@ impl Payment {
 
 impl Hooks for Payment {
     async fn creating(draft: &mut Draft<Self>) -> laravel::Result<()> {
-        if draft.get(Payment::public_id).is_none() {
-            draft.set(Payment::public_id, laravel::str::ulid());
-        }
+        public_id::assign(draft, Payment::public_id);
 
         Ok(())
     }
@@ -85,7 +108,6 @@ impl PaymentFactory {
         let customer_number = format!("{:010}", fake.unique().number(0..=9_999_999_999i64));
 
         create!(Payment {
-            public_id: fake.ulid(),
             reference: format!("PAY{}", fake.unique().alphanumeric(12)),
             method: PaymentMethod::VirtualAccount,
             bank: Some(Bank::Bca),
@@ -116,7 +138,7 @@ impl PaymentFactory {
         })
     }
 
-    /// A QRIS payment DOKU knows as `DOKU-REF-1`, created five minutes ago.
+    /// A QRIS payment DOKU has accepted, created five minutes ago.
     pub fn qris(self) -> Self {
         self.state(|payment, _| {
             payment
@@ -124,7 +146,7 @@ impl PaymentFactory {
                 .bank(None::<Bank>)
                 .virtual_account_customer_number(None::<String>)
                 .virtual_account_number(None::<String>)
-                .gateway_payload(Some(json!({ "referenceNo": "DOKU-REF-1" })))
+                .gateway_payload(Some(json!({ "referenceNo": laravel::str::random(12) })))
                 .created_at(laravel::now().timestamp() - 5.minutes())
         })
     }

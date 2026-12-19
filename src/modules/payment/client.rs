@@ -6,11 +6,11 @@ use laravel::str::Ulid;
 use laravel::validation::invalid;
 use serde::Serialize;
 
-use crate::modules::auth::{self, AccessTokens};
+use crate::modules::auth::AccessTokens;
 use crate::modules::order::NotPayable;
 use crate::modules::payment::application;
-use crate::modules::payment::domain::{Bank, GatewayError, Payment, PaymentMethod, PaymentStatus};
-use crate::shared::api;
+use crate::modules::payment::domain::{Bank, Channel, GatewayError, Payment, PaymentMethod, PaymentStatus};
+use crate::shared::{actor, api};
 
 pub fn routes(route: &mut Router) {
     route.middleware(Authenticate::via::<AccessTokens>()).group(|route| {
@@ -59,11 +59,7 @@ impl From<&Payment> for PaymentResource {
 pub struct CreatePaymentForm {
     #[validate(required, label = "metode pembayaran")]
     method: PaymentMethod,
-    #[validate(
-        required_if(method, "virtual_account").message(":Attribute wajib diisi."),
-        prohibited_if(method, "qris").message(":Attribute tidak boleh diisi."),
-        label = "bank"
-    )]
+    #[validate(label = "bank")]
     bank: Option<Bank>,
 }
 
@@ -71,7 +67,14 @@ async fn create_payment(
     Params(order): Params<Ulid>,
     Valid(form): Valid<CreatePaymentForm>,
 ) -> laravel::Result<Response> {
-    let payment = match application::create_payment(order, auth::user_id(), form.method, form.bank).await {
+    let channel = match (form.method, form.bank) {
+        (PaymentMethod::VirtualAccount, Some(bank)) => Channel::VirtualAccount(bank),
+        (PaymentMethod::VirtualAccount, None) => invalid!("bank" => "Bank wajib diisi."),
+        (PaymentMethod::Qris, None) => Channel::Qris,
+        (PaymentMethod::Qris, Some(_)) => invalid!("bank" => "Bank tidak boleh diisi."),
+    };
+    let customer_id = actor::user_id().or_abort(401)?;
+    let payment = match application::create_payment(order, customer_id, channel).await {
         Ok(payment) => payment,
         Err(error) => {
             if let Some(not_payable) = error.downcast_ref::<NotPayable>() {
@@ -95,7 +98,7 @@ async fn create_payment(
 }
 
 async fn show_payment(payment: Payment) -> laravel::Result<Response> {
-    if payment.user_id != auth::user_id() {
+    if Some(payment.user_id) != actor::user_id() {
         laravel::abort!(403);
     }
 

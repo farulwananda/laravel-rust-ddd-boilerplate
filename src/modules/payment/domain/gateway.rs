@@ -25,7 +25,6 @@ pub struct Instruction {
     pub virtual_account_number: Option<String>,
     pub qr_content: Option<String>,
     pub expires_at: Timestamp,
-    /// The raw gateway response, kept for support and audits.
     pub payload: Value,
 }
 

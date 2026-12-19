@@ -41,7 +41,6 @@ pub async fn settle(reference: &str, paid_amount: i64) -> laravel::Result<Option
     .await
 }
 
-/// How many payments [`check_pending`] settled and expired.
 #[derive(Debug, Default)]
 pub struct CheckResult {
     pub paid: u64,
@@ -90,7 +89,6 @@ pub async fn check_pending() -> laravel::Result<CheckResult> {
     Ok(result)
 }
 
-/// Expires an order's pending payments when the order expires.
 #[listener]
 async fn expire_payments(event: Event<OrderExpired>) -> laravel::Result<()> {
     update!(Payment::query().filter(Payment::order_id.eq(event.order_id) & Payment::status.eq(PaymentStatus::Pending)) {

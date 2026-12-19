@@ -10,3 +10,5 @@ pub mod domain;
 pub mod webhooks;
 
 pub const PERMISSION_VIEW: &str = "payments.view";
+/// Every permission of this module; the Auth module's roles grant them.
+pub const PERMISSIONS: &[&str] = &[PERMISSION_VIEW];

@@ -60,7 +60,6 @@ pub struct PaymentFilters {
     status: Option<PaymentStatus>,
     method: Option<PaymentMethod>,
     order_id: Option<Ulid>,
-    /// Matches the reference.
     search: Option<String>,
 }
 

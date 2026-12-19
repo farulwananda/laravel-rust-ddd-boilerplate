@@ -26,7 +26,6 @@ const QUERY_QRIS_PATH: &str = "/snap-adapter/b2b/v1.0/qr/qr-mpm-query";
 /// The SNAP `latestTransactionStatus` of a successful transaction.
 const TRANSACTION_SUCCESS: &str = "00";
 
-/// The DOKU credentials.
 #[derive(Debug, Clone, Section)]
 pub struct DokuSettings {
     #[env("DOKU_BASE_URL", default = "https://api-sandbox.doku.com")]
@@ -68,7 +67,6 @@ pub struct Doku {
 }
 
 impl Doku {
-    /// The gateway with the credentials from the environment.
     pub fn from_config() -> Self {
         let config = laravel::config();
 
