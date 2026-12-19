@@ -4,13 +4,14 @@ use laravel::console::{Console, command};
 use laravel::prelude::*;
 use laravel::schedule::{self, Schedule};
 
-use crate::modules::{auth, order};
+use crate::modules::{auth, order, payment};
 use crate::shared::activity;
 
 #[schedule::tasks]
 fn schedule(schedule: &mut Schedule) {
     auth::console::schedule(schedule);
     order::console::schedule(schedule);
+    payment::console::schedule(schedule);
     schedule.command("activity:prune").daily();
 }
 

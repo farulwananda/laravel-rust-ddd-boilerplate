@@ -4,7 +4,7 @@ use laravel::auth::Authenticate;
 use laravel::prelude::*;
 
 use crate::modules::auth::{self, AccessTokens, PERMISSION_ACCESS_BACKOFFICE, require_permission};
-use crate::modules::{catalog, order};
+use crate::modules::{catalog, order, payment};
 use crate::shared::api;
 
 pub fn routes(route: &mut Router) {
@@ -12,6 +12,7 @@ pub fn routes(route: &mut Router) {
         auth::client::routes(route);
         catalog::client::routes(route);
         order::client::routes(route);
+        payment::client::routes(route);
     });
 
     route
@@ -25,5 +26,11 @@ pub fn routes(route: &mut Router) {
             auth::backoffice::routes(route);
             catalog::backoffice::routes(route);
             order::backoffice::routes(route);
+            payment::backoffice::routes(route);
         });
+
+    // Gateway notifications carry the gateway's own signature instead of the app key.
+    route.prefix("/webhooks").group(|route| {
+        payment::webhooks::routes(route);
+    });
 }
