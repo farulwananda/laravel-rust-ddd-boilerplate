@@ -1,4 +1,3 @@
-use laravel::event::{Event, listener};
 use laravel::mail::{self, Mailable};
 use laravel::time::Timestamp;
 use serde::Serialize;
@@ -45,12 +44,12 @@ impl OrderPaidMail {
     }
 }
 
-/// Queued, so a slow mail server never holds up the payment notification.
-#[listener(queued, tries = 3)]
-async fn send_order_paid_email(event: Event<OrderPaid>) -> laravel::Result<()> {
+/// Handles [`OrderPaid`] from the queue, so a slow mail server never holds up the payment notification.
+pub(super) async fn send_order_paid_email(message: OrderPaid) -> laravel::Result<()> {
     let paid = Order::query()
+        .filter(Order::public_id.eq(message.order_id))
         .with(Order::items_in_order())
-        .find_or_fail(event.order_id)
+        .first_or_fail()
         .await?;
     let customer = auth::find_customer(paid.user_id).await?;
 

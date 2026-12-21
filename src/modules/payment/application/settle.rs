@@ -1,17 +1,16 @@
 use laravel::db;
-use laravel::event::{Event, listener};
-use laravel::model::update;
 use laravel::prelude::*;
 use laravel::stream::TryStreamExt;
 
-use crate::modules::order::{self, OrderExpired};
+use crate::modules::payment::PaymentSucceeded;
 use crate::modules::payment::doku::Doku;
 use crate::modules::payment::domain::{GatewayError, Payment, PaymentStatus};
+use crate::shared::messaging;
 
 /// Marks the payment with `reference` paid when the paid amount matches, from a gateway notification or a status
-/// check, and marks its order paid in the same transaction. Idempotent: a paid payment is returned as it is. A
-/// payment marked expired is still settled, since the gateway took the money. Returns `None` when no payment has
-/// the reference or the amount does not match.
+/// check, and records [`PaymentSucceeded`], which tells Order to mark the order paid. Idempotent: a paid payment is
+/// returned as it is and the message is not recorded again. A payment marked expired is still settled, since the
+/// gateway took the money. Returns `None` when no payment has the reference or the amount does not match.
 pub async fn settle(reference: &str, paid_amount: i64) -> laravel::Result<Option<Payment>> {
     db::transaction(async |_| {
         let Some(mut found) = Payment::query()
@@ -34,7 +33,11 @@ pub async fn settle(reference: &str, paid_amount: i64) -> laravel::Result<Option
             .status(PaymentStatus::Paid)
             .paid_at(Some(laravel::now().timestamp()))
             .await?;
-        order::mark_paid(found.order_id).await?;
+        messaging::record(&PaymentSucceeded {
+            order_id: found.order_public_id,
+            payment_id: found.public_id,
+        })
+        .await?;
 
         Ok(Some(found))
     })
@@ -87,14 +90,4 @@ pub async fn check_pending() -> laravel::Result<CheckResult> {
     }
 
     Ok(result)
-}
-
-#[listener]
-async fn expire_payments(event: Event<OrderExpired>) -> laravel::Result<()> {
-    update!(Payment::query().filter(Payment::order_id.eq(event.order_id) & Payment::status.eq(PaymentStatus::Pending)) {
-        status: PaymentStatus::Expired,
-    })
-    .await?;
-
-    Ok(())
 }

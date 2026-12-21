@@ -14,8 +14,10 @@ pub struct Line {
     pub quantity: i64,
 }
 
-/// Reserves stock and creates a pending order with price snapshots. Lines for the same product are merged, in the
-/// order they were first sent. Fails with [`catalog::ProductUnavailable`] when a product cannot be ordered.
+/// Reserves stock, then creates a pending order with price snapshots. Lines for the same product are merged, in the
+/// order they were first sent. Catalog reserves in its own transaction (no transaction spans two modules), so an order
+/// that cannot be created gives the stock back. Fails with [`catalog::ProductUnavailable`] when a product cannot be
+/// ordered.
 pub async fn place_order(customer_id: u64, lines: &[Line]) -> laravel::Result<Order> {
     let mut quantities = BTreeMap::new();
     let mut product_ids = Vec::new();
@@ -27,12 +29,27 @@ pub async fn place_order(customer_id: u64, lines: &[Line]) -> laravel::Result<Or
     }
 
     let customer = auth::find_customer(customer_id).await?;
+    let products = catalog::reserve_stock(&quantities).await?;
+
+    match create_pending(&customer, &product_ids, &quantities, &products).await {
+        Ok(order) => Ok(order),
+        Err(error) => {
+            catalog::release_stock(&quantities).await?;
+            Err(error)
+        }
+    }
+}
+
+async fn create_pending(
+    customer: &auth::Customer,
+    product_ids: &[Ulid],
+    quantities: &BTreeMap<Ulid, i64>,
+    products: &BTreeMap<Ulid, catalog::ProductSnapshot>,
+) -> laravel::Result<Order> {
     let config = laravel::config();
     let window = config.section::<OrderSettings>().payment_window_minutes();
 
     db::transaction(async |_| {
-        let products = catalog::reserve_stock(&quantities).await?;
-
         let now = laravel::now().timestamp();
         let lines: Vec<_> = product_ids
             .iter()

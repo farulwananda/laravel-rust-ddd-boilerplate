@@ -4,8 +4,10 @@ use laravel::http::middleware::{HandleCors, SecurityHeaders, TrustHosts};
 use laravel::{Application, model};
 
 use crate::modules::auth::domain::User;
+use crate::modules::{catalog, order, payment};
 use crate::routes;
 use crate::shared::api;
+use crate::shared::messaging::Subscriptions;
 use crate::shared::smtp2go::{Smtp2goSettings, Smtp2goTransport};
 
 laravel::db::migrations!(fn migrations = "database/migrations");
@@ -18,6 +20,7 @@ pub fn configure() -> ApplicationBuilder {
             config.mail.add_mailer("smtp2go", MailerConfig::custom("smtp2go"));
         })
         .with_services(|app| {
+            app.instance(subscriptions());
             app.mail().extend("smtp2go", async |app, _mailer| {
                 let api_key = app.config().section::<Smtp2goSettings>().api_key.clone();
 
@@ -41,6 +44,16 @@ pub fn configure() -> ApplicationBuilder {
         .with_errors(|errors, _| {
             errors.respond(api::render_error);
         })
+}
+
+/// Which module handles which message (`shared::messaging`).
+fn subscriptions() -> Subscriptions {
+    let mut subscriptions = Subscriptions::default();
+    catalog::application::subscribe(&mut subscriptions);
+    order::application::subscribe(&mut subscriptions);
+    payment::application::subscribe(&mut subscriptions);
+
+    subscriptions
 }
 
 pub fn create() -> Application {

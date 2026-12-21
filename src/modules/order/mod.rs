@@ -1,5 +1,5 @@
-//! The public surface of the Order module: its permission, its events, and what the Payment module may read and do
-//! with an order. The rest of its implementation lives in the submodules.
+//! The public surface of the Order module: its permission, its messages, and what the Payment module may read about
+//! an order. The rest of its implementation lives in the submodules.
 
 pub mod application;
 pub mod backoffice;
@@ -7,29 +7,48 @@ pub mod client;
 pub mod console;
 pub mod domain;
 
-use laravel::db;
-use laravel::event::Event;
 use laravel::prelude::*;
-use laravel::queue::Queueable;
 use laravel::str::Ulid;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use domain::{Order, OrderStatus};
+use crate::shared::messaging::Message;
+use domain::Order;
 
 pub const PERMISSION_VIEW: &str = "orders.view";
 /// Every permission of this module; the Auth module's roles grant them.
 pub const PERMISSIONS: &[&str] = &[PERMISSION_VIEW];
 
-#[derive(Clone, Debug, Serialize, Deserialize, Event, Queueable)]
+/// An order has been paid.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OrderPaid {
-    pub order_id: u64,
+    /// The order's public id.
+    pub order_id: Ulid,
 }
 
-/// Dispatched when an unpaid order ran out of time and its stock went back to the catalog.
-#[derive(Clone, Debug, Serialize, Deserialize, Event, Queueable)]
+impl Message for OrderPaid {
+    const NAME: &'static str = "order.paid.v1";
+}
+
+/// An unpaid order passed its deadline. Carries its lines, so Catalog can put the stock back without reading Order's
+/// tables.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OrderExpired {
-    pub order_id: u64,
+    /// The order's public id.
+    pub order_id: Ulid,
+    /// One line per product.
+    pub lines: Vec<ExpiredLine>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExpiredLine {
+    /// The product's public id.
+    pub product_id: Ulid,
+    pub quantity: i64,
+}
+
+impl Message for OrderExpired {
+    const NAME: &'static str = "order.expired.v1";
 }
 
 /// What the Payment module needs to charge an order.
@@ -82,27 +101,4 @@ pub async fn payable_order_for(public_id: Ulid, customer_id: u64) -> laravel::Re
         amount: found.total_amount,
         expires_at: found.expires_at,
     })
-}
-
-/// Marks the order paid and dispatches [`OrderPaid`]. It is idempotent: a paid order is left as it is. An expired
-/// order is still marked paid, since the customer has paid, but its stock was already released, so it is logged for
-/// staff to check.
-pub async fn mark_paid(order_id: u64) -> laravel::Result<()> {
-    db::transaction(async |_| {
-        let mut found = Order::query().lock_for_update().find_or_fail(order_id).await?;
-        if found.status == OrderStatus::Paid {
-            return Ok(());
-        }
-        if found.status == OrderStatus::Expired {
-            tracing::warn!(order = %found.number, "Order paid after it expired; its stock was already released.");
-        }
-
-        found
-            .update()
-            .status(OrderStatus::Paid)
-            .paid_at(laravel::now().timestamp())
-            .await?;
-        OrderPaid { order_id: found.id }.dispatch().await
-    })
-    .await
 }

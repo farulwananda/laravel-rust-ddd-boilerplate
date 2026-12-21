@@ -2,15 +2,14 @@ mod common;
 
 use app::modules::auth::domain::{Role, User};
 use app::modules::catalog::domain::Product;
-use app::modules::order;
 use app::modules::order::application::{self, Line, OrderPaidMail};
 use app::modules::order::domain::Order;
 use common::{API_KEY, access_token, staff};
-use laravel::mail;
 use laravel::model::create;
 use laravel::prelude::*;
 use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
+use laravel::{db, mail};
 
 async fn product(price: i64, stock: i64) -> Product {
     create!(Product::factory() { price, stock }).await.unwrap()
@@ -93,6 +92,23 @@ async fn an_order_above_the_stock_keeps_stock_unchanged(app: Application) {
         .assert_json_path("data.items.0", "Stok Kopi Gayo tinggal 1.");
 
     assert_eq!(stock_of(&tea).await, 5);
+    app.assert_database_count("orders", 0).await;
+}
+
+#[laravel::test]
+async fn the_reserved_stock_comes_back_when_the_order_cannot_be_created(app: Application) {
+    let (_, token) = customer().await;
+    let coffee = product(50_000, 10).await;
+    db::query!("DROP TABLE order_items").statement().await.unwrap();
+
+    app.post("/api/v1/orders")
+        .header("x-api-key", API_KEY)
+        .token(&token)
+        .json(json!({ "items": [{ "product_id": coffee.public_id, "quantity": 3 }] }))
+        .await
+        .assert_server_error();
+
+    assert_eq!(stock_of(&coffee).await, 10);
     app.assert_database_count("orders", 0).await;
 }
 
@@ -228,7 +244,7 @@ async fn paying_an_order_emails_a_receipt_once_in_indonesian(app: Application) {
     .unwrap();
 
     for _ in 0..2 {
-        order::mark_paid(placed.id).await.unwrap();
+        application::mark_paid(placed.public_id).await.unwrap();
     }
 
     app.assert_database_has("orders", json!({ "id": placed.id, "status": "paid" }))

@@ -19,9 +19,10 @@ Bersama untuk semua modul: envelope respons yang seragam, `X-Api-Key`, idempoten
 
 ```text
 src/modules/<modul>/          satu modul bisnis (auth, catalog, order, payment)
-  mod.rs                      permukaan publik: izin, event, fungsi yang boleh dipanggil modul lain
+  mod.rs                      permukaan publik: izin, pesan JSON berversi (order.paid.v1), fungsi yang boleh
+                              dipanggil modul lain
   domain/                     model + factory, status, aturan dan error domain (tanpa HTTP)
-  application/                use case (place_order, expire_orders), settings, listener, mail
+  application/                use case (place_order, expire_orders), settings, handler pesan (messages.rs), mail
   client                      channel pelanggan  (/api/v1): route, form + validasi, resource, handler
   backoffice                  channel staf       (/api/backoffice/v1): idem
   webhooks.rs                 channel webhook    (/api/webhooks): idem
@@ -30,12 +31,13 @@ src/modules/<modul>/          satu modul bisnis (auth, catalog, order, payment)
 src/shared/                   kernel bersama, tidak menyebut modul mana pun
   api/                        envelope, error, paginasi, terjemahan pesan validasi, middleware (app key, CORS, idempotency)
   activity.rs                 log aktivitas
+  messaging.rs                outbox: Message, Subscriptions, relay dan pengiriman pesan antarmodul
   actor.rs                    id pengguna yang sedang login (diisi guard auth)
   public_id.rs                ULID public id untuk model baru
   smtp2go.rs                  transport mail SMTP2GO
 src/routes/api.rs             memasang channel tiap modul di bawah prefix-nya
-src/console/mod.rs            jadwal semua modul dan perintah lintas modul
-src/app.rs                    middleware, mailer, error renderer, dan opsi aplikasi
+src/console/mod.rs            jadwal semua modul dan perintah lintas modul (messages:relay, messages:prune)
+src/app.rs                    middleware, mailer, error renderer, langganan pesan tiap modul, dan opsi aplikasi
 src/config/                   koneksi database
 database/                     migrations/, seeders/
 resources/views/mail/         template email
@@ -55,7 +57,7 @@ Channel yang kecil cukup satu file (`client.rs`); bila membesar jadi folder deng
 | Use case | fungsi di `application/` | `src/modules/order/application/place.rs` |
 | Model dan aturan bisnis | `domain/` | `src/modules/order/domain/order.rs` |
 | API untuk modul lain | root modul | `src/modules/catalog/stock.rs` |
-| Event dan listener | event di root modul, listener `#[listener]` di `application/` | `order::OrderExpired` |
+| Pesan dan handler | pesan (`impl Message`) di root modul, dicatat dengan `messaging::record` di transaksi yang mengubah data; handler di `application/messages.rs`, didaftarkan di `subscribe` modul (dipanggil dari `src/app.rs`) | `order::OrderPaid` |
 | Perintah dan jadwal | `console.rs` modul, jadwalnya dipanggil dari `src/console/mod.rs` | `src/modules/order/console.rs` |
 | Izin | konstanta di root modul, peran di `src/modules/auth/domain/role.rs` | `catalog::PERMISSION_MANAGE` |
 | Setting dari `.env` | struct `#[derive(Section)]` di modul + `.env.example` | `src/modules/order/application/settings.rs` |
@@ -65,6 +67,17 @@ Channel yang kecil cukup satu file (`client.rs`); bila membesar jadi folder deng
 | Tes | `tests/` | `tests/orders.rs` |
 
 Modul lain hanya dipakai lewat root-nya (`crate::modules::<modul>::Item`), tidak lewat submodulnya. `tests/architecture.rs` memeriksa aturan ini.
+
+### Siap dipindah ke bahasa lain
+
+Batas modul dibuat cukup ketat supaya satu modul bisa ditulis ulang di bahasa lain (misalnya [versi PHP](https://github.com/farulwananda/laravel-ddd-boilerplate) atau [Go](https://github.com/farulwananda/laravel-go-ddd-boilerplate)) dan dijalankan sebagai layanan sendiri tanpa mengubah modul lain:
+
+- **Satu arah, tanpa siklus.** Modul memanggil root modul yang menjadi dependensinya (payment → order → catalog, auth) dan hanya mendengar balik lewat pesan. Pengecualian: konstanta `PERMISSION*` yang dibaca auth.
+- **Yang melintasi batas modul berisi data sederhana**: string, angka, bool, public id, waktu; bukan model.
+- **Tidak ada transaksi yang melintasi dua modul.** Pesan dicatat ke tabel `outbox_messages` di transaksi yang sama dengan perubahannya, lalu diteruskan ke handler lewat queue setelah commit (`messages:relay` tiap menit mengulang yang terlewat). Setiap handler dijalankan paling tidak sekali dan dicatat di `processed_messages`, jadi pengulangan dilewati. Contoh: order tidak lagi memotong stok di dalam transaksinya; catalog memesan stok di transaksinya sendiri, dan stok dikembalikan bila order gagal dibuat atau lewat `order.expired.v1`.
+- **Layanan di bahasa lain** membaca `outbox_messages` berurutan per `id` dan mencatat yang sudah ditangani di `processed_messages` dengan nama konsumennya sendiri; ia memakai database yang sama sampai datanya perlu dipisah. Nama tabel, kolom, dan isi pesan sama persis dengan versi PHP.
+
+`tests/architecture.rs` menolak siklus antarmodul, pemakaian submodul modul lain, dan model di permukaan publik modul.
 
 ## Menjalankan
 
@@ -105,6 +118,8 @@ Daftar lengkap: `cargo run -- route:list`. `POST` pesanan dan pembayaran menerim
 | `auth:sync-roles` | setiap deploy, sesudah `migrate` |
 | `auth:prune-tokens` | harian |
 | `activity:prune` | harian |
+| `messages:relay` | tiap menit (pesan antarmodul yang tidak sempat diteruskan saat commit) |
+| `messages:prune` | harian (outbox dan pesan terproses yang lebih tua dari 30 hari) |
 | `orders:expire` | tiap menit |
 | `payments:check-pending` | tiap 5 menit |
 
@@ -124,6 +139,7 @@ docker compose up -d --build
 - Pesan aturan validasi dari framework berbahasa Inggris, jadi `src/shared/api/lang.rs` menerjemahkannya ke bahasa Indonesia saat error dirender.
 - Kunci privat DOKU boleh PEM PKCS#1, PKCS#8, atau PKCS#8 terenkripsi. PEM terenkripsi model lama (`Proc-Type: 4,ENCRYPTED`) tidak didukung; ubah dulu dengan `openssl pkcs8 -topk8`.
 - Gateway pembayaran adalah tipe konkret `Doku`, bukan trait, karena baru ada satu implementasi.
+- Handler pesan didaftarkan secara eksplisit lewat `application::subscribe` tiap modul (dipanggil dari `src/app.rs`), bukan lewat service provider; nama konsumen di `processed_messages` adalah nama tetap seperti `order.send-order-paid-email`, bukan nama kelas.
 
 ## Tes
 
