@@ -5,7 +5,7 @@ use crate::modules::payment::domain::{Payment, PaymentStatus};
 use crate::shared::messaging::Subscriptions;
 
 pub fn subscribe(messages: &mut Subscriptions) {
-    messages.on("payment.expire-payments-when-order-expired", expire_payments);
+    messages.on("payment.expire-pending", expire_payments);
 }
 
 async fn expire_payments(expired: OrderExpired) -> laravel::Result<()> {

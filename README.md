@@ -139,7 +139,7 @@ docker compose up -d --build
 - Pesan aturan validasi dari framework berbahasa Inggris, jadi `src/shared/api/lang.rs` menerjemahkannya ke bahasa Indonesia saat error dirender.
 - Kunci privat DOKU boleh PEM PKCS#1, PKCS#8, atau PKCS#8 terenkripsi. PEM terenkripsi model lama (`Proc-Type: 4,ENCRYPTED`) tidak didukung; ubah dulu dengan `openssl pkcs8 -topk8`.
 - Gateway pembayaran adalah tipe konkret `Doku`, bukan trait, karena baru ada satu implementasi.
-- Handler pesan didaftarkan secara eksplisit lewat `application::subscribe` tiap modul (dipanggil dari `src/app.rs`), bukan lewat service provider; nama konsumen di `processed_messages` adalah nama tetap seperti `order.send-order-paid-email`, bukan nama kelas.
+- Handler pesan didaftarkan secara eksplisit lewat `application::subscribe` tiap modul (dipanggil dari `src/app.rs`), bukan lewat service provider; nama konsumen di `processed_messages` adalah nama tetap seperti `order.send-paid-email`, bukan nama kelas.
 
 ## Tes
 
